@@ -62,3 +62,11 @@ test('space combat advances on fixed simulation steps rather than variable displ
   assert.match(space, /update\(SIM_STEP\)/);
   assert.doesNotMatch(space, /update\(dt\);draw\(\)/);
 });
+
+test('boss combat advances at fixed simulation ticks', () => {
+  const boss = readFileSync(new URL('../graphics/arena-3d.html', import.meta.url), 'utf8');
+  assert.match(boss, /const SIM_STEP=1\/60/);
+  assert.match(boss, /function simulate\(dt\)/);
+  assert.match(boss, /simulate\(SIM_STEP\)/);
+  assert.doesNotMatch(boss, /function animate\(now\)\{requestAnimationFrame\(animate\);const dt=Math\.min\(\.05/);
+});
