@@ -55,3 +55,10 @@ test('diagnostic mode trace capacity does not invalidate a legitimate run', () =
   assert.match(trace, /if\(modeTrace\.length>=MAX_EVENTS\)\{return\}/);
   assert.doesNotMatch(trace, /runInvalid\s*=\s*true|runReason\s*=/);
 });
+
+test('space combat advances on fixed simulation steps rather than variable display frame time', () => {
+  const space = readFileSync(new URL('../graphics/space-war.html', import.meta.url), 'utf8');
+  assert.match(space, /const SIM_STEP=1\/60/);
+  assert.match(space, /update\(SIM_STEP\)/);
+  assert.doesNotMatch(space, /update\(dt\);draw\(\)/);
+});
