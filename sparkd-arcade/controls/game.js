@@ -29,20 +29,30 @@ function walletProvider(){return window.phantom?.solana||window.solflare||window
 function setWalletStatus(s){walletStatus.textContent=s}
 function clearWallet(){if(serverToken)void authCall('logout').catch(()=>{});serverToken='';serverUsed=0;profileReady=false;paidMode=false;entryOpen=false;entered=false;activeRun=null;resetMobile();registeredName='';playerName.value='';best=0;bestEl.textContent='0';walletGeneration++;connectedWallet=null;connectedProvider=null;walletConnect.hidden=false;walletRefresh.hidden=true;walletDisconnect.hidden=true;setWalletStatus('Disconnected. Connect a wallet to play.');if(state==='playing'||state==='paused')exitGame();syncEntry()}
 async function refreshSparkdBalance(){
- const generation=walletGeneration;
- if(!connectedWallet)return;
- setWalletStatus('Checking SPARKD token balance on Solana…');
- try{
-  const res=await fetch('https://api.mainnet-beta.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getTokenAccountsByOwner',params:[connectedWallet,{mint:SPARKD_MINT},{encoding:'jsonParsed',commitment:'confirmed'}]})});
-  if(!res.ok)throw Error('Solana RPC unavailable ('+res.status+')');
-  const payload=await res.json();if(payload.error)throw Error(payload.error.message||'Solana RPC error');
-  if(generation!==walletGeneration)return;
-  const tokens=payload.result?.value||[];
-  let balance=0;
-  for(const account of tokens){const amount=account.account?.data?.parsed?.info?.tokenAmount?.uiAmountString;if(amount)balance+=Number(amount)}
-  if(!Number.isFinite(balance))throw Error('Invalid balance response');
-  setWalletStatus('Wallet '+connectedWallet.slice(0,5)+'…'+connectedWallet.slice(-5)+' · SPARKD: '+balance.toLocaleString(undefined,{maximumFractionDigits:6})+' tokens. USD eligibility is not yet verified.');
- }catch(err){if(generation===walletGeneration)setWalletStatus('Balance check unavailable: '+(err.message||'Network error')+'. Gameplay remains available.')}
+  const generation=walletGeneration;
+  const wallet=connectedWallet;
+  if(!wallet)return;
+  setWalletStatus('Checking SPARKD balance…');
+  try{
+    const response=await fetch('https://uxpbgzksfizkyxubctep.supabase.co/functions/v1/sparkd-balance',{
+      method:'POST',
+      headers:{apikey:scoreKey,'Content-Type':'application/json'},
+      body:JSON.stringify({owner:wallet}),
+      signal:AbortSignal.timeout(18000)
+    });
+    if(!response.ok)throw Error('Balance service unavailable');
+    const {balance}=await response.json();
+    if(typeof balance!=='string'||!/^\d+(?:\.\d+)?$/.test(balance)||!Number.isFinite(Number(balance))){
+      throw Error('Invalid balance response');
+    }
+    if(generation!==walletGeneration)return;
+    const tokens=Number(balance).toLocaleString(undefined,{maximumFractionDigits:6});
+    setWalletStatus('Wallet '+wallet.slice(0,5)+'…'+wallet.slice(-5)+' · '+tokens+' SPARKD');
+  }catch{
+    if(generation===walletGeneration){
+      setWalletStatus('Wallet connected. Balance temporarily unavailable. You can still play.');
+    }
+  }
 }
 async function connectSelectedWallet(provider){
  if(!provider||typeof provider.connect!=='function'){setWalletStatus('Choose Phantom or Solflare below to approve in your wallet app.');return}if(connecting)return;connecting=true;
@@ -184,6 +194,7 @@ paidEntryButton.addEventListener('click',async()=>{
   finally{paying=false;syncEntry();if(failure)entryStatus.textContent=failure}
 });
 function syncEntry(){
+  document.getElementById('walletOptions').hidden=!!connectedWallet;
   walletRefresh.textContent=profileReady?'REFRESH PROFILE & BALANCE':'REFRESH PROFILE';
   const pendingEntry=hasPendingEntry(connectedWallet);
   paidEntryButton.hidden=!paidMode||!registeredName||entered||(!entryOpen&&!pendingEntry);
