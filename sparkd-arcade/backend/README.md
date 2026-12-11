@@ -36,3 +36,39 @@
 - `run_number` supports up to five starts per UTC day. A transaction must select a free slot safely; the uniqueness constraint is the last line of defense.
 - Server-side completion requires an atomic state transition.
 - No changes to existing production tables or application routing are required for this draft.
+
+## Paid runner competition
+
+The arcade can request a time-limited $3 SPARKD quote, build a Token-2022
+BurnChecked transaction for a supported signing wallet, and bind its signature
+before broadcasting. The wallet must approve the burn. After finalization, the
+authenticated service checks the mint, amount, wallet, quote memo and execution
+time. The database admits one receipt per wallet and competition week. A paid
+entry shares the existing three-attempt quota, so the rollout must begin in a
+fresh competition week.
+
+Apply the verification SQL before the paid-entry SQL in a test database.
+Select a Monday in `sparkd_runner_weeks` to open a runner competition. Paid
+entry requires both the replay and paid-entry service flags. Test wallet signing
+with the intended Solana RPC before enabling either production entry point.
+External mobile wallet redirects currently support sign-in. The paid entry
+button requires a wallet browser or desktop provider exposing `signTransaction`.
+
+The runner payout worker uses the same Coinbase CDP treasury as Meme of the
+Week. The SQL freezes the paid podium once the last replay window ends. The
+worker leases one job at a time and saves the exact transaction and provider
+idempotency key before broadcasting. A finalized failure can retry. An expired
+transaction with uncertain broadcast status goes to review.
+
+Deploy the runner payout worker with its flag disabled and exercise the full
+entry, replay, ranking and payout sequence with a test treasury before opening
+a production week. Schedule the worker with the existing authenticated cron
+mechanism. Select runner weeks that are reserved for the runner competition.
+The source configuration keeps production entry and payouts disabled.
+
+The first approved paid week begins Monday, December 14, 2026 at 12:00 a.m.
+Central Time. Entry and new attempts close Saturday, December 19 at 6:00 p.m.
+Central Time. The database schedule activates the paid and verified paths at
+opening. While no selected week is open after launch, new reservations are
+blocked. Apply [the schedule seed](first-paid-week.sql) only after deploying
+the matching database, Edge Function, and browser updates.

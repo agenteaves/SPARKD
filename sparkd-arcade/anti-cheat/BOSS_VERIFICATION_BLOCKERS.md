@@ -1,29 +1,15 @@
-# Boss arena verification blockers (source audit, 2026-11-15)
+# Boss arena replay status
 
-Source: `sparkd-arcade/graphics/arena-3d.html`.
+The 3D Boss arena and competition verifier share `boss-simulator.mjs`. The
+renderer consumes simulation state. The replay stores changes to movement and
+fire controls at fixed tick boundaries. It derives damage, phase transitions,
+weapon pickups, orb pickups, extra lives, and the terminal result.
 
-The current 3D boss arena cannot be replayed authoritatively from the parent
-`game.js` practice-run event log:
+The Classic Boss fallback has separate rules and remains available for
+practice. A run that uses it has no matching 3D Boss replay.
 
-1. `pickups()` uses `Math.random()` to choose weapon pedestal coordinates.
-2. `spawnEnergyOrb()` uses `Math.random()` for orb positions.
-3. The arena animation loop advances with `performance.now()` and variable
-   `dt = Math.min(.05, (now-prev)/1000)`, not the parent runner's fixed 1/60 step.
-4. Parent `recordInput()` only logs runner inputs as `{step, action}`;
-   boss controls are forwarded via `postMessage` without an authoritative
-   boss input replay record.
-5. Arena reports outcomes to parent via `postMessage`; messages are not
-   independent proof of score, lives, or victory.
-
-## Required before official verification
-
-- Version an independent boss rules engine with fixed tick rate and seeded PRNG.
-- Capture a bounded, ordered record of boss movement, fire and pause inputs
-  against server-issued sessions; include level and phase boundaries.
-- Server-replay projectile collisions, damage, orb pickups, weapon pickups,
-  phase transitions, lives and victory.
-- Build golden vectors from game and server engines and reject all mismatches.
-- Do not accept boss outcome messages, browser score, or client-side seed as
-  proof. No official leaderboard writes until the above is deployed and tested.
-
-This audit makes **no changes** to the live arena or EXIT system.
+The verifier and its wallet endpoint are prepared for staging. Before enabling
+official rankings, verify the deployed database grants and run lifecycle,
+collect a complete browser replay through all three bosses and Space War, and
+test the same replay against the deployed verifier. Deterministic replay
+checks the rules and score. Bot controls are still required before prizes.

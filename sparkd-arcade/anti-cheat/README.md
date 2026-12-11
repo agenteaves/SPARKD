@@ -44,6 +44,19 @@ Keep existing local BEST explicitly unofficial and do not pay prizes from it.
 
 - Private `sparkd_secure.verified_runs` and `sparkd_secure.run_sessions` tables deployed with RLS and no client access.
 - `replay-envelope.mjs` validates preliminary input shape and timing, but always rejects score certification.
-- `runner-simulator.mjs` is a standalone runner-only prototype; its replay timing, invincibility, cross-stage transitions, and boss logic are incomplete. It must not be used to certify scores.
+- Runner, Boss and Space War now share fixed-step rules between the browser and the replay engine. The legacy diagnostic replay still covers the first runner stage. The competition replay derives progression and score from all stage inputs and a server-issued session.
 - `*.test.mjs` are exercised by `.github/workflows/sparkd-anti-cheat.yml` when GitHub Actions runs; do not assume a successful CI result without checking the workflow.
 - No trusted session issuance, game submission API, authoritative verifier, or official leaderboard is live.
+
+
+## Staging integration
+
+The checked-in `sparkd-elites-auth` function preserves the deployed wallet flow and
+adds replay verification behind `SPARKD_COMPETITION_REPLAY_ENABLED=true`.
+The flag requires the database routines in [the staging SQL draft](../backend/competition-verification-draft.sql).
+The Classic Boss fallback is practice-only because its rules differ from the 3D arena.
+
+Validate this in a staging project before enabling the flag. Check concurrent
+attempt reservation and finish, replay expiry, cross-wallet access, permissions
+for public roles, browser exports through all stages, and leaderboard ordering.
+The current paid-entry and automatic-payout settings are disabled.

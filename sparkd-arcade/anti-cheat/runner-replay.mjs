@@ -1,7 +1,7 @@
 // Offline diagnostic replay only. Never authorize leaderboard writes with this module.
 // Full-game verification requires boss/space replay and server-issued sessions.
 import {inspectReplayEnvelope} from './replay-envelope.mjs';
-import {makeRunner,runnerStep} from './runner-simulator.mjs';
+import {makeRunner,runnerStep,RUNNER_TICKS} from './runner-simulator.mjs';
 
 export function inspectRunnerReplay(payload, session, now = Date.now()) {
   const envelope = inspectReplayEnvelope(payload, session, now);
@@ -10,7 +10,7 @@ export function inspectRunnerReplay(payload, session, now = Date.now()) {
     return {accepted:false, reason:'unsupported-runner-rules'};
   }
   // The runner prototype covers only level 1, and cannot validate boss outcomes.
-  if (payload.steps > 1500) return {accepted:false,reason:'boss-replay-not-implemented'};
+  if (payload.steps > RUNNER_TICKS) return {accepted:false,reason:'boss-replay-not-implemented'};
   const state = makeRunner(session.seed, 0);
   let cursor = 0;
   try {
@@ -19,7 +19,7 @@ export function inspectRunnerReplay(payload, session, now = Date.now()) {
       while (cursor < payload.events.length && payload.events[cursor].step === tick) {
         actions.push(payload.events[cursor++].action);
       }
-      if (state.lives <= 0 || state.elapsed >= 25) {
+      if (state.lives <= 0 || state.step >= RUNNER_TICKS) {
         return {accepted:false,reason:'inputs-after-run-ended'};
       }
       runnerStep(state, actions);

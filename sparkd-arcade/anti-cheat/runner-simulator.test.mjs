@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeRunner,nextRandom,runnerStep} from './runner-simulator.mjs';
+import {makeRunner,nextRandom,runnerStep,RUNNER_TICKS} from './runner-simulator.mjs';
 test('same seed produces same RNG sequence',()=>{
  const a=makeRunner(123),b=makeRunner(123);
  assert.deepEqual(Array.from({length:20},()=>nextRandom(a)),Array.from({length:20},()=>nextRandom(b)));
@@ -24,7 +24,8 @@ test('invalid seed and unsupported action fail closed',()=>{
 test('runner stops at 25 seconds',()=>{
  const s=makeRunner(9);
  for(let i=0;i<1600;i++){s.lives=5;runnerStep(s);}
- assert.ok(s.elapsed>=25);
+ assert.equal(s.elapsed,25);
+ assert.equal(s.step,RUNNER_TICKS);
  const count=s.step;
  assert.equal(runnerStep(s).stopped,true);
  assert.equal(s.step,count);
@@ -90,4 +91,26 @@ test('active shield prevents hazard damage and expires on fixed ticks',()=>{
  s.items=[];s.spawn=100;s.orbSpawn=100;
  for(let i=0;i<360;i++){s.lives=5;runnerStep(s);}
  assert.equal(s.shieldTime,0);
+});
+
+test('ducking clears an overhead drone while standing takes damage',()=>{
+ const standing=makeRunner(123);
+ const ducking=makeRunner(123);
+ for(const state of [standing,ducking]){
+  state.items=[{type:'drone',x:110,y:269,w:48,h:32,hit:false}];
+ }
+ assert.equal(runnerStep(standing).damage,true);
+ assert.equal(runnerStep(ducking,['duck_down']).damage,false);
+ assert.equal(ducking.lives,5);
+});
+
+test('raw airborne jump input buffers a second jump without a synthetic event',()=>{
+ const state=makeRunner(123);
+ runnerStep(state,['jump']);
+ while(state.hero.y<263||state.hero.vy<0)runnerStep(state);
+ runnerStep(state,['jump']);
+ for(let i=0;i<4;i++)runnerStep(state);
+ assert.ok(state.hero.vy<0);
+ assert.equal(state.hero.onGround,false);
+ assert.equal(state.jumpBuffer,0);
 });

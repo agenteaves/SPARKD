@@ -22,7 +22,7 @@ test('boss and space rewards contribute to the same score', () => {
 });
 
 test('final run exports the single combined score, without a second leaderboard', () => {
-  const finish = game.slice(game.indexOf('function finish()'), game.indexOf('function finish()') + 1800);
+  const finish = game.slice(game.indexOf('function finish('), game.indexOf('function finish(') + 1800);
   assert.match(finish, /score:Math\.floor\(score\)/);
   const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.equal((page.match(/id="onlineEntries"/g) || []).length, 1);
@@ -45,7 +45,7 @@ test('boss and space modes receive the same run seed and avoid unseeded gameplay
   const space = readFileSync(new URL('../graphics/space-war.html', import.meta.url), 'utf8');
   assert.match(game, /arenaFrame\.src='graphics\/arena-3d\.html[^\n]*&seed='\+runSeed/);
   assert.match(game, /arenaFrame\.src='graphics\/space-war\.html[^\n]*&seed='\+runSeed/);
-  assert.match(boss, /function replayRandom\(/);
+  assert.match(boss, /createBossArena\(seed,level,startingLives,startingOrbs\)/);
   assert.match(space, /requestedSeed/);
   assert.doesNotMatch(boss, /Math\.random\(\)/);
 });
@@ -58,15 +58,15 @@ test('diagnostic mode trace capacity does not invalidate a legitimate run', () =
 
 test('space combat advances on fixed simulation steps rather than variable display frame time', () => {
   const space = readFileSync(new URL('../graphics/space-war.html', import.meta.url), 'utf8');
-  assert.match(space, /const SIM_STEP=1\/60/);
-  assert.match(space, /update\(SIM_STEP\)/);
+  assert.match(space, /import \{ STEP as SIM_STEP \}/);
+  assert.match(space, /simulation.step\(controls\)/);
   assert.doesNotMatch(space, /update\(dt\);draw\(\)/);
 });
 
 test('boss combat advances at fixed simulation ticks', () => {
   const boss = readFileSync(new URL('../graphics/arena-3d.html', import.meta.url), 'utf8');
-  assert.match(boss, /const SIM_STEP=1\/60/);
-  assert.match(boss, /function simulate\(dt\)/);
-  assert.match(boss, /simulate\(SIM_STEP\)/);
+  assert.match(boss, /import \{ STEP as SIM_STEP \}/);
+  assert.match(boss, /function simulate\(\)/);
+  assert.match(boss, /simulation.step\(controls\)/);
   assert.doesNotMatch(boss, /function animate\(now\)\{requestAnimationFrame\(animate\);const dt=Math\.min\(\.05/);
 });
