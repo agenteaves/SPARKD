@@ -13,8 +13,8 @@ import {
 
 const competitionEnabled =
   Deno.env.get('SPARKD_COMPETITION_REPLAY_ENABLED') === 'true';
-const paidEntryEnabled =
-  competitionEnabled && Deno.env.get('SPARKD_PAID_ENTRY_ENABLED') === 'true';
+const paidEntryRequired = Deno.env.get('SPARKD_PAID_ENTRY_ENABLED') === 'true';
+const paidEntryEnabled = competitionEnabled && paidEntryRequired;
 const maxBodyBytes = 512 * 1024;
 const validRunId = (value: unknown) =>
   typeof value === 'string' &&
@@ -186,6 +186,9 @@ Deno.serve(async (req) => {
         );
       return out({ ok: true });
     }
+    if (b.action === 'entry_status' && paidEntryRequired && !competitionEnabled) {
+      return out({ open: false, entered: false });
+    }
     if (
       paidEntryEnabled &&
       ['entry_status', 'entry_quote', 'entry_bind', 'entry_confirm'].includes(
@@ -325,6 +328,9 @@ Deno.serve(async (req) => {
         return out({ error: 'Entry unavailable for this wallet or week' }, 409);
       return out({ quote });
     }
+    if (b.action === 'reserve' && paidEntryRequired && !competitionEnabled) {
+      return out({ error: 'Paid competition is temporarily unavailable' }, 503);
+    }
     if (b.action === 'reserve' && competitionEnabled) {
       let seed = 0;
       while (seed === 0) seed = crypto.getRandomValues(new Uint32Array(1))[0];
@@ -416,7 +422,7 @@ Deno.serve(async (req) => {
         profile: data,
         stats,
         competitionEnabled,
-        paidEntryEnabled,
+        paidEntryEnabled: paidEntryRequired,
       });
     }
     return out({ error: 'Unknown action' }, 400);
