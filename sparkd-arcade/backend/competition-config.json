@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "status": "testing",
+  "paidEntryEnabled": false,
+  "automaticPayoutsEnabled": false,
+  "entry": {
+    "asset": "SPARKD",
+    "mint": "BMU2rhUtANRS1hYKC1pQgxjcJ2Pn9PQURcf8CcRVpump",
+    "usd": 3,
+    "method": "burn",
+    "attempts": 3
+  },
+  "schedule": {
+    "selection": "manual",
+    "exclusiveCompetition": true,
+    "timezone": "America/Chicago",
+    "opens": {
+      "day": "Monday",
+      "time": "00:00"
+    },
+    "closes": {
+      "day": "Saturday",
+      "time": "18:00"
+    }
+  },
+  "payout": {
+    "asset": "SOL",
+    "usdByRank": [
+      12,
+      10,
+      8,
+      6,
+      4
+    ],
+    "funding": "shared-meme-of-the-week",
+    "verifiedScoresOnly": true
+  }
+}
