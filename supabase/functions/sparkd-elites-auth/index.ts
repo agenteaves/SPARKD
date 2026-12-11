@@ -6,8 +6,15 @@ import {
   replayCompetition,
 } from '../../../sparkd-arcade/anti-cheat/competition-replay.mjs';
 
+import {
+  SPARKD_MINT,
+  verifyEntryBurn,
+} from '../../../sparkd-arcade/anti-cheat/entry-burn.mjs';
+
 const competitionEnabled =
   Deno.env.get('SPARKD_COMPETITION_REPLAY_ENABLED') === 'true';
+const paidEntryEnabled =
+  competitionEnabled && Deno.env.get('SPARKD_PAID_ENTRY_ENABLED') === 'true';
 const maxBodyBytes = 512 * 1024;
 const validRunId = (value: unknown) =>
   typeof value === 'string' &&
@@ -75,7 +82,11 @@ Deno.serve(async (req) => {
     if (b.action === 'verified_top5') {
       if (!competitionEnabled)
         return out({ error: 'Verified rankings unavailable' }, 404);
-      const { data, error } = await db.rpc('sparkd_elites_verified_top5');
+      const { data, error } = await db.rpc(
+        paidEntryEnabled
+          ? 'sparkd_runner_paid_top5'
+          : 'sparkd_elites_verified_top5',
+      );
       if (error) throw error;
       return out({ entries: data });
     }
@@ -98,14 +109,12 @@ Deno.serve(async (req) => {
           b.wallet +
           '\nChallenge: ' +
           id;
-      const { error: e } = await db
-        .from('sparkd_elites_challenges')
-        .insert({
-          id,
-          wallet: b.wallet,
-          message,
-          expires_at: new Date(Date.now() + 300000).toISOString(),
-        });
+      const { error: e } = await db.from('sparkd_elites_challenges').insert({
+        id,
+        wallet: b.wallet,
+        message,
+        expires_at: new Date(Date.now() + 300000).toISOString(),
+      });
       if (e) throw e;
       return out({ id, message });
     }
@@ -136,13 +145,11 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (!used) return out({ error: 'Challenge already used' }, 401);
       const token = crypto.randomUUID() + crypto.randomUUID();
-      const { error: e } = await db
-        .from('sparkd_elites_sessions')
-        .insert({
-          token_hash: await hash(token),
-          wallet: c.wallet,
-          expires_at: new Date(Date.now() + 86400000).toISOString(),
-        });
+      const { error: e } = await db.from('sparkd_elites_sessions').insert({
+        token_hash: await hash(token),
+        wallet: c.wallet,
+        expires_at: new Date(Date.now() + 86400000).toISOString(),
+      });
       if (e) throw e;
       return out({ token });
     }
@@ -179,11 +186,152 @@ Deno.serve(async (req) => {
         );
       return out({ ok: true });
     }
+    if (
+      paidEntryEnabled &&
+      ['entry_status', 'entry_quote', 'entry_bind', 'entry_confirm'].includes(
+        b.action,
+      )
+    ) {
+      if (b.action === 'entry_confirm' || b.action === 'entry_bind') {
+        if (
+          !validRunId(b.quote) ||
+          typeof b.signature !== 'string' ||
+          !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(b.signature)
+        )
+          return out({ error: 'Invalid entry receipt' }, 400);
+        if (b.action === 'entry_bind') {
+          const { data: bound, error } = await db.rpc(
+            'sparkd_runner_bind_receipt',
+            {
+              p_wallet: s.wallet,
+              p_quote: b.quote,
+              p_signature: b.signature,
+            },
+          );
+          if (error) throw error;
+          if (!bound)
+            return out(
+              {
+                error: 'This quote already has an entry transaction or expired',
+              },
+              409,
+            );
+          return out({ bound: true });
+        }
+        const { data: quote, error } = await db
+          .from('sparkd_runner_entry_quotes')
+          .select(
+            'id,wallet,raw_amount,created_at,expires_at,signed_transaction',
+          )
+          .eq('id', b.quote)
+          .eq('wallet', s.wallet)
+          .maybeSingle();
+        if (error) throw error;
+        if (!quote || quote.signed_transaction !== b.signature)
+          return out({ error: 'Entry quote unavailable' }, 404);
+        const response = await fetch(
+          Deno.env.get('SPARKD_SOLANA_RPC_URL') ??
+            'https://api.mainnet-beta.solana.com',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: 1,
+              method: 'getTransaction',
+              params: [
+                b.signature,
+                {
+                  encoding: 'jsonParsed',
+                  commitment: 'finalized',
+                  maxSupportedTransactionVersion: 0,
+                },
+              ],
+            }),
+            signal: AbortSignal.timeout(10000),
+          },
+        );
+        if (!response.ok)
+          return out(
+            { error: 'Solana verification unavailable. Retry confirmation.' },
+            503,
+          );
+        const transaction = (await response.json()).result;
+        if (!transaction)
+          return out(
+            { error: 'Waiting for Solana finalization. Retry confirmation.' },
+            409,
+          );
+        if (!verifyEntryBurn(transaction, quote, b.signature))
+          return out({ error: 'Burn does not match the entry quote' }, 422);
+        const { data: accepted, error: acceptError } = await db.rpc(
+          'sparkd_runner_accept_entry',
+          {
+            p_wallet: s.wallet,
+            p_quote: b.quote,
+            p_signature: b.signature,
+          },
+        );
+        if (acceptError) throw acceptError;
+        if (!accepted)
+          return out({ error: 'Entry has already been claimed' }, 409);
+        return out({ entered: true });
+      }
+      const { data: week, error: weekError } = await db.rpc(
+        'sparkd_runner_open_week',
+      );
+      if (weekError) throw weekError;
+      if (!week)
+        return b.action === 'entry_status'
+          ? out({ open: false, entered: false })
+          : out({ error: 'Competition is closed' }, 409);
+      const { data: entry, error: entryError } = await db
+        .from('sparkd_runner_entries')
+        .select('week_start')
+        .eq('wallet', s.wallet)
+        .eq('week_start', week)
+        .maybeSingle();
+      if (entryError) throw entryError;
+      if (b.action === 'entry_status')
+        return out({ open: true, entered: !!entry });
+      if (entry)
+        return out({ error: 'This week’s entry is already active' }, 409);
+      const response = await fetch(
+        Deno.env.get('SUPABASE_URL') + '/functions/v1/sparkd-burn-quote',
+        {
+          headers: { apikey: req.headers.get('apikey') ?? '' },
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      if (!response.ok) return out({ error: 'SPARKD price unavailable' }, 503);
+      const price = await response.json();
+      if (
+        !price.success ||
+        price.mint !== SPARKD_MINT ||
+        price.targetEntryUsd !== 3 ||
+        typeof price.rawBurnAmount !== 'string' ||
+        !/^[1-9][0-9]{0,15}$/.test(price.rawBurnAmount) ||
+        !(Date.parse(price.quoteExpiresAt) > Date.now())
+      )
+        return out({ error: 'SPARKD quote unavailable' }, 503);
+      const { data: quote, error: quoteError } = await db.rpc(
+        'sparkd_runner_issue_quote',
+        {
+          p_wallet: s.wallet,
+          p_raw: price.rawBurnAmount,
+        },
+      );
+      if (quoteError)
+        return out({ error: 'Entry unavailable for this wallet or week' }, 409);
+      return out({ quote });
+    }
     if (b.action === 'reserve' && competitionEnabled) {
       let seed = 0;
       while (seed === 0) seed = crypto.getRandomValues(new Uint32Array(1))[0];
       const { data, error } = await db.rpc(
-        'sparkd_elites_reserve_competition',
+        paidEntryEnabled
+          ? 'sparkd_runner_reserve_paid'
+          : 'sparkd_elites_reserve_competition',
         {
           p_wallet: s.wallet,
           p_seed: seed,
@@ -264,7 +412,12 @@ Deno.serve(async (req) => {
         { p_wallet: s.wallet },
       );
       if (e) throw e;
-      return out({ profile: data, stats, competitionEnabled });
+      return out({
+        profile: data,
+        stats,
+        competitionEnabled,
+        paidEntryEnabled,
+      });
     }
     return out({ error: 'Unknown action' }, 400);
   } catch {

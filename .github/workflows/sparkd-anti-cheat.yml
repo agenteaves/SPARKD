@@ -3,20 +3,24 @@ on:
   push:
     paths:
       - 'sparkd-arcade/anti-cheat/**'
-      - 'sparkd-arcade/controls/game.js'
+      - 'sparkd-arcade/controls/**'
       - 'sparkd-arcade/graphics/**'
       - 'sparkd-arcade/index.html'
-      - 'sparkd-arcade/backend/competition-verification-draft.sql'
+      - 'sparkd-arcade/backend/**'
       - 'supabase/functions/sparkd-elites-auth/**'
+      - 'supabase/functions/runner-auto-payout/**'
+      - 'supabase/functions/_shared/cdp-solana-payout.ts'
       - '.github/workflows/sparkd-anti-cheat.yml'
   pull_request:
     paths:
       - 'sparkd-arcade/anti-cheat/**'
-      - 'sparkd-arcade/controls/game.js'
+      - 'sparkd-arcade/controls/**'
       - 'sparkd-arcade/graphics/**'
       - 'sparkd-arcade/index.html'
-      - 'sparkd-arcade/backend/competition-verification-draft.sql'
+      - 'sparkd-arcade/backend/**'
       - 'supabase/functions/sparkd-elites-auth/**'
+      - 'supabase/functions/runner-auto-payout/**'
+      - 'supabase/functions/_shared/cdp-solana-payout.ts'
       - '.github/workflows/sparkd-anti-cheat.yml'
   workflow_dispatch:
 permissions:
