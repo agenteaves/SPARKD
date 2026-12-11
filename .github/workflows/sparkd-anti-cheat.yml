@@ -6,6 +6,8 @@ on:
       - 'sparkd-arcade/controls/game.js'
       - 'sparkd-arcade/graphics/**'
       - 'sparkd-arcade/index.html'
+      - 'sparkd-arcade/backend/competition-verification-draft.sql'
+      - 'supabase/functions/sparkd-elites-auth/**'
       - '.github/workflows/sparkd-anti-cheat.yml'
   pull_request:
     paths:
@@ -13,6 +15,8 @@ on:
       - 'sparkd-arcade/controls/game.js'
       - 'sparkd-arcade/graphics/**'
       - 'sparkd-arcade/index.html'
+      - 'sparkd-arcade/backend/competition-verification-draft.sql'
+      - 'supabase/functions/sparkd-elites-auth/**'
       - '.github/workflows/sparkd-anti-cheat.yml'
   workflow_dispatch:
 permissions:
