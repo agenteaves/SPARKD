@@ -9,5 +9,5 @@ test('runner stops updating immediately after the last life is lost',()=>{
   assert.match(update,/if\(lives<=0\)\{finish\(\);return\}/);
 });
 test('EXIT behavior remains outside gameplay regression scope',()=>{
-  assert.ok(game.includes("function finish()"));
+  assert.ok(game.includes("function finish("));
 });

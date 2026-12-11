@@ -44,6 +44,6 @@ Keep existing local BEST explicitly unofficial and do not pay prizes from it.
 
 - Private `sparkd_secure.verified_runs` and `sparkd_secure.run_sessions` tables deployed with RLS and no client access.
 - `replay-envelope.mjs` validates preliminary input shape and timing, but always rejects score certification.
-- `runner-simulator.mjs` is a standalone runner-only prototype; its replay timing, invincibility, cross-stage transitions, and boss logic are incomplete. It must not be used to certify scores.
+- The browser and diagnostic replay share the fixed-step rules in `runner-simulator.mjs`. Diagnostic replay covers the first runner stage. Boss and Space War outcomes still come from the browser and cannot certify scores.
 - `*.test.mjs` are exercised by `.github/workflows/sparkd-anti-cheat.yml` when GitHub Actions runs; do not assume a successful CI result without checking the workflow.
 - No trusted session issuance, game submission API, authoritative verifier, or official leaderboard is live.

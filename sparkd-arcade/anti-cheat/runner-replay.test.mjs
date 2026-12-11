@@ -25,7 +25,7 @@ test('forged score is rejected with independently computed score',()=>{
  assert.equal(result.reason,'score-mismatch');
 });
 test('reject boss-stage replay without a complete boss simulator',()=>{
- assert.equal(inspectRunnerReplay({...run(),steps:1501},session,now).reason,'boss-replay-not-implemented');
+ assert.equal(inspectRunnerReplay({...run(),steps:1501},{...session,issuedAt:now-26000},now).reason,'boss-replay-not-implemented');
 });
 test('reject unsupported rules versions',()=>{
  const other={...session,rulesVersion:'v1'};
