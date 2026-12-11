@@ -65,3 +65,10 @@ entry, replay, ranking and payout sequence with a test treasury before opening
 a production week. Schedule the worker with the existing authenticated cron
 mechanism. Select runner weeks that are reserved for the runner competition.
 The source configuration keeps production entry and payouts disabled.
+
+The first approved paid week begins Monday, December 14, 2026 at 12:00 a.m.
+Central Time. Entry and new attempts close Saturday, December 19 at 6:00 p.m.
+Central Time. The database schedule activates the paid and verified paths at
+opening. While no selected week is open after launch, new reservations are
+blocked. Apply [the schedule seed](first-paid-week.sql) only after deploying
+the matching database, Edge Function, and browser updates.

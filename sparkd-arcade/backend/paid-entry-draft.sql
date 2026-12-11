@@ -32,6 +32,17 @@ revoke all on public.sparkd_runner_weeks, public.sparkd_runner_entry_quotes, pub
 grant select on public.sparkd_runner_weeks to service_role;
 grant select, insert on public.sparkd_runner_entry_quotes, public.sparkd_runner_entries to service_role;
 
+create or replace function public.sparkd_runner_paid_launched()
+returns boolean
+language sql stable security invoker set search_path = ''
+as $$
+  select exists(select 1 from public.sparkd_runner_weeks
+    where now() >= week_start::timestamp at time zone 'America/Chicago')
+$$;
+
+revoke all on function public.sparkd_runner_paid_launched() from public, anon, authenticated;
+grant execute on function public.sparkd_runner_paid_launched() to service_role;
+
 create or replace function public.sparkd_runner_open_week()
 returns date
 language sql stable security invoker set search_path = ''

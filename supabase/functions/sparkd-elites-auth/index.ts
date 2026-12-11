@@ -11,10 +11,9 @@ import {
   verifyEntryBurn,
 } from '../../../sparkd-arcade/anti-cheat/entry-burn.mjs';
 
-const competitionEnabled =
+const replayFlag =
   Deno.env.get('SPARKD_COMPETITION_REPLAY_ENABLED') === 'true';
-const paidEntryRequired = Deno.env.get('SPARKD_PAID_ENTRY_ENABLED') === 'true';
-const paidEntryEnabled = competitionEnabled && paidEntryRequired;
+const paidEntryFlag = Deno.env.get('SPARKD_PAID_ENTRY_ENABLED') === 'true';
 const maxBodyBytes = 512 * 1024;
 const validRunId = (value: unknown) =>
   typeof value === 'string' &&
@@ -79,6 +78,15 @@ Deno.serve(async (req) => {
       now = new Date().toISOString();
     if (raw.length > 8192 && b.action !== 'finish_competition')
       return out({ error: 'Too large' }, 413);
+    let scheduledPaid = false;
+    if (['profile', 'reserve', 'verified_top5', 'finish_competition', 'entry_status', 'entry_quote', 'entry_bind', 'entry_confirm'].includes(b.action)) {
+      const { data, error } = await db.rpc('sparkd_runner_paid_launched');
+      if (error) return out({ error: 'Competition schedule temporarily unavailable' }, 503);
+      scheduledPaid = data === true;
+    }
+    const competitionEnabled = replayFlag || scheduledPaid;
+    const paidEntryRequired = paidEntryFlag || scheduledPaid;
+    const paidEntryEnabled = competitionEnabled && paidEntryRequired;
     if (b.action === 'verified_top5') {
       if (!competitionEnabled)
         return out({ error: 'Verified rankings unavailable' }, 404);
