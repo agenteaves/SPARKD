@@ -60,15 +60,14 @@ worker leases one job at a time and saves the exact transaction and provider
 idempotency key before broadcasting. A finalized failure can retry. An expired
 transaction with uncertain broadcast status goes to review.
 
-Deploy the runner payout worker with its flag disabled and exercise the full
-entry, replay, ranking and payout sequence with a test treasury before opening
-a production week. Schedule the worker with the existing authenticated cron
-mechanism. Select runner weeks that are reserved for the runner competition.
-The source configuration keeps production entry and payouts disabled.
+Production runs the authenticated `sparkd-runner-cdp-payout` job every five
+minutes, offset one minute from the Meme of the Week worker. After the last
+30-minute replay window, the worker freezes the results and submits eligible
+SOL prizes. The service retries the same prepared transaction with the same
+provider key. Set `SPARKD_RUNNER_PAYOUT_ENABLED=false` to suspend the worker.
+The payout treasury must cover the prizes and transaction fees.
 
-The previously selected opening was Monday, December 14, 2026 at 12:00 a.m.
-Central Time. Entry and new attempts close Saturday, December 19 at 6:00 p.m.
-Central Time. The schedule has not been activated. The database schedule activates the paid and verified paths at
-opening. While no selected week is open after launch, new reservations are
-blocked. Apply [the schedule seed](first-paid-week.sql) only after deploying
-the matching database, Edge Function, and browser updates.
+The first paid week opens Monday, December 14, 2026 at midnight Central Time.
+Entry and new attempts close Saturday, December 19 at 6 p.m. Central Time.
+That week's payout roster can be frozen after 6:30 p.m. Central Time.
+Meme of the Week submissions are paused while Runner is the active competition.

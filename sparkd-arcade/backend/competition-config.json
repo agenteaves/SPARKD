@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "status": "testing",
-  "paidEntryEnabled": false,
-  "automaticPayoutsEnabled": false,
+  "status": "scheduled",
+  "paidEntryEnabled": true,
+  "automaticPayoutsEnabled": true,
   "entry": {
     "asset": "SOL",
     "usd": 3,
