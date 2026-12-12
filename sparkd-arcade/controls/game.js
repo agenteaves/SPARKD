@@ -290,7 +290,7 @@ function weekKey(now=new Date()){const parts=new Intl.DateTimeFormat('en-US',{ti
 function attemptKey(wallet){return 'sparkd-weekly-v1:'+wallet+':'+weekKey()+':testreset20261205b'}
 let serverToken='',serverUsed=0,activeRun=null,competitionSession=null;
 let paidMode=false,entryOpen=false,entered=false,paying=false;
-const paidEntryButton=document.getElementById('paidEntry');async function authCall(action,args={}){const r=await fetch('https://uxpbgzksfizkyxubctep.supabase.co/functions/v1/sparkd-elites-auth',{method:'POST',headers:{apikey:scoreKey,'Content-Type':'application/json'},body:JSON.stringify({action,token:serverToken,...args}),signal:action==='profile'||action==='entry_status'?AbortSignal.timeout(8000):undefined});const d=await r.json();if(!r.ok){const error=Error(d.error||'Server unavailable');error.status=r.status;throw error}return d}function attemptsUsed(wallet){return serverUsed}async function authenticatedProfile(){const generation=walletGeneration;const d=await authCall('profile');if(generation!==walletGeneration)return;registeredName=d.profile?.username||'';playerName.value=registeredName;paidMode=d.paidEntryEnabled===true;
+const paidEntryButton=document.getElementById('paidEntry');async function authCall(action,args={}){const r=await fetch('https://uxpbgzksfizkyxubctep.supabase.co/functions/v1/sparkd-elites-auth',{method:'POST',headers:{apikey:scoreKey,'Content-Type':'application/json'},body:JSON.stringify({action,token:serverToken,...args}),signal:typeof AbortSignal.timeout==='function'&&['profile','entry_status','reserve'].includes(action)?AbortSignal.timeout(15000):undefined});const d=await r.json();if(!r.ok){const error=Error(d.error||'Server unavailable');error.status=r.status;throw error}return d}function attemptsUsed(wallet){return serverUsed}async function authenticatedProfile(){const generation=walletGeneration;const d=await authCall('profile');if(generation!==walletGeneration)return;registeredName=d.profile?.username||'';playerName.value=registeredName;paidMode=d.paidEntryEnabled===true;
 profileReady=false;entryOpen=false;entered=false;
 serverUsed=Number(d.stats?.used)||0;best=Number(d.stats?.best)||0;bestEl.textContent=best;syncEntry();
 if(paidMode&&registeredName){
@@ -399,6 +399,8 @@ async function begin(){
   const generation=walletGeneration;
   attemptPending=true;
   syncEntry();
+  startBtn.textContent='STARTING…';
+  message.textContent='Checking your weekly attempts with the server…';
   let failure='';
   try{
     // Refresh the server quota even if the tab stayed open through Monday.
@@ -432,7 +434,7 @@ async function begin(){
   }finally{
     attemptPending=false;
     syncEntry();
-    if(failure){entryStatus.textContent=failure;message.textContent=failure}
+    if(failure){entryStatus.textContent=failure;message.textContent=failure;startBtn.scrollIntoView({block:'center'});}
   }
 }
 window.addEventListener('storage',e=>{if(e.key?.startsWith('sparkd-weekly-v1:'))syncEntry()});setInterval(()=>{if(state!=='playing'&&state!=='paused')syncEntry()},30000);
