@@ -32,19 +32,20 @@ async function loadSparkd() {
       wallet, { mint: SPARKD_MINT }, { ...FINALIZED, encoding: 'jsonParsed' },
     ]);
     const total = accounts.reduce((sum, record) => sum + BigInt(record.account.data.parsed.info.tokenAmount.amount), 0n);
-    return { accounts, balance: amount(total, SPARKD_DECIMALS), complete: true };
+    return { accounts, balance: amount(total, SPARKD_DECIMALS), approximate: false };
   } catch {
     const response = await fetch('https://uxpbgzksfizkyxubctep.supabase.co/functions/v1/sparkd-balance', {
       method: 'POST',
       headers: { apikey: 'sb_publishable_wf4FFwp5uV0ppQ140WE6NA_TzNQzl2J', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ owner: wallet }),
+      body: JSON.stringify({ owner: wallet, includeAccounts: true }),
       signal: AbortSignal.timeout(18000),
     });
     if (!response.ok) throw Error('Balance service unavailable');
-    const { balance } = await response.json();
+    const { balance, tokenAccounts } = await response.json();
     if (typeof balance !== 'string' || !/^\d+\.\d{2}$/.test(balance)) throw Error('Invalid SPARKD balance');
     const hundredths = BigInt(balance.replace('.', ''));
-    return { accounts: [], balance: amount(hundredths, 2), complete: false };
+    const accounts = Array.isArray(tokenAccounts) ? tokenAccounts.map(pubkey => ({ pubkey })) : [];
+    return { accounts, balance: amount(hundredths, 2), approximate: true, partialHistory: !Array.isArray(tokenAccounts) };
   }
 }
 
@@ -151,12 +152,12 @@ async function update() {
     }
     const tokenData = tokens.status === 'fulfilled' ? tokens.value : null;
     if (tokenData) document.getElementById('sparkdBalance').textContent =
-      (tokenData.complete ? '' : '≈ ') + tokenData.balance + ' SPARKD';
+      (tokenData.approximate ? '≈ ' : '') + tokenData.balance + ' SPARKD';
     treasuryStatus.textContent = sol.status === 'fulfilled' && tokens.status === 'fulfilled'
       ? 'Updated ' + new Date().toLocaleTimeString() + ' · Refreshes every 30 seconds'
       : 'Some balances are temporarily unavailable. Showing last known values where available.';
     await loadActivity(tokenData?.accounts ?? []);
-    if (!tokenData?.complete) {
+    if (!tokenData || tokenData.partialHistory) {
       activityStatus.textContent = 'Showing wallet transactions. Token-account history is temporarily unavailable.';
     }
   } catch {

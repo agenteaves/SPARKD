@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
       jsonrpc: "2.0",
       id: 1,
       method: "getTokenAccountsByOwner",
-      params: [owner, { mint: SPARKD_MINT }, { encoding: "jsonParsed" }],
+      params: [owner, { mint: SPARKD_MINT }, { encoding: "jsonParsed", ...(body.includeAccounts === true ? { commitment: "finalized" } : {}) }],
     });
 
     let accounts = null;
@@ -125,7 +125,14 @@ Deno.serve(async (req) => {
       totalAtoms += amountToAtoms(tokenAmount?.uiAmountString ?? "0");
     }
 
-    return jsonResponse(origin, { balance: formatCents(totalAtoms / 10000000000000000n) });
+    const balance = formatCents(totalAtoms / 10000000000000000n);
+    if (body.includeAccounts === true) {
+      const tokenAccounts = accounts
+        .map(({ pubkey }) => pubkey)
+        .filter((pubkey) => typeof pubkey === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pubkey));
+      return jsonResponse(origin, { balance, tokenAccounts });
+    }
+    return jsonResponse(origin, { balance });
   } catch (error) {
     console.error("SPARKD balance lookup failed.", error);
     return jsonResponse(origin, { error: "Could not read SPARKD balance." }, 500);
