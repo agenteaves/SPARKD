@@ -11,7 +11,9 @@ import {
   verifySolEntry,
 } from '../../../sparkd-arcade/anti-cheat/entry-sol.mjs';
 
-const treasury = Deno.env.get('SPARKD_RUNNER_SOL_TREASURY')?.trim() ?? '';
+import competitionConfig from '../../../sparkd-arcade/backend/competition-config.json' with { type: 'json' };
+
+const treasury = competitionConfig.treasury.address ?? '';
 let treasuryReady = false;
 try {
   treasuryReady =

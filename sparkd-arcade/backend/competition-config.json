@@ -43,7 +43,7 @@
     "requireAuthoritativeReplay": true
   },
   "treasury": {
-    "address": null,
+    "address": "2dFYXBWy1s5kq3gZpZ9m3aQ4VkUDwVbUSnVes5rUXSe6",
     "sparkdBuyAndBurn": "manual"
   }
 }

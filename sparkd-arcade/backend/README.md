@@ -48,8 +48,9 @@ unlocks three attempts. SPARKD purchases and burns are handled manually by the
 treasury operator.
 
 Apply the verification and paid-entry SQL before [the SOL quote migration](sol-entry.sql).
-Configure the treasury's public Solana address in `SPARKD_RUNNER_SOL_TREASURY`
-before activating any paid week. Test signing with the intended Solana RPC.
+The entry service reads the treasury's public Solana address from
+`competition-config.json`. Include the configuration file when deploying the Edge
+Function. Test signing with the intended Solana RPC.
 The entry button requires an in-wallet browser or desktop provider that exposes
 `signTransaction`.
 
