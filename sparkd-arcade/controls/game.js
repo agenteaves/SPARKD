@@ -18,6 +18,8 @@ function b58encode(bytes){let n=0n;for(const b of bytes)n=n*256n+BigInt(b);let s
 function b58decode(s){if(typeof s!=='string'||s.length>20000)throw Error('Invalid wallet response');let n=0n;for(const c of s){const i=alphabet.indexOf(c);if(i<0)throw Error('Invalid base58');n=n*58n+BigInt(i)}const a=[];while(n){a.unshift(Number(n%256n));n/=256n}for(const c of s){if(c!=='1')break;a.unshift(0)}return Uint8Array.from(a)}
 const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
 let pendingMobileSign=null;
+const MOBILE_SIGN_TTL=270000;
+const MOBILE_CONNECT_TTL=600000;
 function saveMobile(p){localStorage.setItem(mobileKey,JSON.stringify(p))}
 function resetMobile(){try{localStorage.removeItem(mobileKey)}catch{}pendingMobileSign=null;walletConnect.textContent='CONNECT WALLET';document.getElementById('phantomMobile').textContent='PHANTOM MOBILE';document.getElementById('solflareMobile').textContent='SOLFLARE MOBILE'}
 function mobileReturn(p){const u=new URL(location.pathname,location.origin);u.searchParams.set('wallet_return',p.id);return u.href}
@@ -31,6 +33,7 @@ function launchMobile(p,method,params){
   location.assign(url.href);
 }
 function prepareMobileSign(p,params){
+  saveMobile({...p,params});
   const button=document.getElementById(p.wallet+'Mobile');
   pendingMobileSign={p,params};
   button.textContent='SIGN IN WITH '+p.wallet.toUpperCase();
@@ -38,7 +41,56 @@ function prepareMobileSign(p,params){
 }
 const mobileCryptoReady=import('https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/+esm').then(m=>m.default);mobileCryptoReady.catch(()=>{});async function mobileCrypto(){return mobileCryptoReady}
 async function startMobile(wallet){if(connecting)return;connecting=true;try{const nacl=await mobileCrypto();const pair=nacl.box.keyPair();const p={wallet,id:randomId(),created:Date.now(),stage:'connect',secret:b58encode(pair.secretKey),pub:b58encode(pair.publicKey)};launchMobile(p,'connect',{app_url:location.origin,dapp_encryption_public_key:p.pub,cluster:'mainnet-beta'})}catch(e){setWalletStatus('Wallet connection unavailable: '+e.message)}finally{connecting=false}}
-async function handleMobileReturn(){const u=new URL(location.href),id=u.searchParams.get('wallet_return');if(!id){resetMobile();return}const q=u.searchParams;history.replaceState(null,'',location.pathname);try{const p=JSON.parse(localStorage.getItem(mobileKey)||'null');if(!p||p.id!==id||Date.now()-p.created>600000||q.has('errorCode'))throw Error('Wallet approval expired or cancelled');const nacl=await mobileCrypto();const shared=p.stage==='connect'?nacl.box.before(b58decode(q.get(p.wallet+'_encryption_public_key')),b58decode(p.secret)):b58decode(p.shared);const plain=nacl.box.open.after(b58decode(q.get('data')),b58decode(q.get('nonce')),shared);if(!plain)throw Error('Invalid wallet response');const data=JSON.parse(new TextDecoder().decode(plain));if(p.stage==='connect'){if(b58decode(data.public_key).length!==32||typeof data.session!=='string')throw Error('Invalid wallet session');const c=await authCall('challenge',{wallet:data.public_key}),nonce=nacl.randomBytes(24);const payload=nacl.box.after(new TextEncoder().encode(JSON.stringify({session:data.session,message:b58encode(new TextEncoder().encode(c.message)),display:'utf8'})),nonce,shared);prepareMobileSign({...p,stage:'sign',created:Date.now(),shared:b58encode(shared),address:data.public_key,challenge:c.id},{dapp_encryption_public_key:p.pub,nonce:b58encode(nonce),payload:b58encode(payload)});return}if(p.stage!=='sign')throw Error('Invalid stage');const v=await authCall('verify',{id:p.challenge,signature:data.signature});resetMobile();await finishWalletConnection(p.address,null,v.token)}catch(e){clearWallet();setWalletStatus('Wallet not connected: '+e.message)}}
+async function handleMobileReturn(){
+  if(connecting||connectedWallet)return;
+  const url=new URL(location.href);
+  const query=url.searchParams;
+  const id=query.get('wallet_return');
+  connecting=true;
+  try{
+    const pending=JSON.parse(localStorage.getItem(mobileKey)||'null');
+    const age=Date.now()-pending?.created;
+    const valid=pending&&Object.hasOwn(mobileWallets,pending.wallet)&&age>=0&&
+      age<=(pending.stage==='sign'?MOBILE_SIGN_TTL:MOBILE_CONNECT_TTL);
+    if(!id){
+      if(valid&&pending.stage==='sign'&&pending.params)prepareMobileSign(pending,pending.params);
+      else if(!valid)resetMobile();
+      return;
+    }
+    if(!valid||pending.id!==id||query.has('errorCode'))throw Error('Wallet approval expired or cancelled');
+    const nacl=await mobileCrypto();
+    const shared=pending.stage==='connect'?
+      nacl.box.before(b58decode(query.get(pending.wallet+'_encryption_public_key')),b58decode(pending.secret)):
+      b58decode(pending.shared);
+    const plain=nacl.box.open.after(b58decode(query.get('data')),b58decode(query.get('nonce')),shared);
+    if(!plain)throw Error('Invalid wallet response');
+    const data=JSON.parse(new TextDecoder().decode(plain));
+    if(pending.stage==='connect'){
+      if(b58decode(data.public_key).length!==32||typeof data.session!=='string')throw Error('Invalid wallet session');
+      const challenge=await authCall('challenge',{wallet:data.public_key});
+      const nonce=nacl.randomBytes(24);
+      const message=b58encode(new TextEncoder().encode(challenge.message));
+      const payload=nacl.box.after(new TextEncoder().encode(JSON.stringify({
+        session:data.session,message,display:'utf8'
+      })),nonce,shared);
+      prepareMobileSign({
+        wallet:pending.wallet,id:pending.id,stage:'sign',created:Date.now(),
+        shared:b58encode(shared),address:data.public_key,challenge:challenge.id
+      },{dapp_encryption_public_key:pending.pub,nonce:b58encode(nonce),payload:b58encode(payload)});
+      return;
+    }
+    if(pending.stage!=='sign')throw Error('Invalid stage');
+    const verified=await authCall('verify',{id:pending.challenge,signature:data.signature});
+    resetMobile();
+    await finishWalletConnection(pending.address,null,verified.token);
+  }catch(error){
+    clearWallet();
+    setWalletStatus('Wallet not connected: '+error.message);
+  }finally{
+    if(id)history.replaceState(null,'',location.pathname);
+    connecting=false;
+  }
+}
 function walletProvider(){return window.phantom?.solana||window.solflare||window.solana||null}
 function setWalletStatus(s){walletStatus.textContent=s}
 function clearWallet(){if(serverToken)void authCall('logout').catch(()=>{});serverToken='';serverUsed=0;profileReady=false;paidMode=false;entryOpen=false;entered=false;activeRun=null;resetMobile();registeredName='';playerName.value='';best=0;bestEl.textContent='0';walletGeneration++;connectedWallet=null;connectedProvider=null;walletConnect.hidden=false;walletRefresh.hidden=true;walletDisconnect.hidden=true;setWalletStatus('Disconnected. Connect a wallet to play.');if(state==='playing'||state==='paused')exitGame();syncEntry()}
@@ -221,8 +273,8 @@ playerName.disabled=!profileReady||!!registeredName;registerName.disabled=!profi
   }document.getElementById('weeklyAttempts').textContent=paidMode&&!entered?'Three attempts unlock after your SOL payment is confirmed.':connectedWallet?attemptsUsed(connectedWallet)+' / 3 attempts used · '+(3-attemptsUsed(connectedWallet))+' remaining · Week of '+weekKey()+' · Resets Monday (Central Time) · Server limit':'Connect wallet to see weekly attempts';entryStatus.textContent=!connectedWallet?'Connect your wallet first.':!profileReady?'Loading your player profile.':!registeredName?'Create your hero username to unlock gameplay.':paidMode&&!entryOpen?'Competition is closed.':paidMode&&!entered?'Get a SOL quote, then approve the entry payment in your wallet.':'WELCOME BACK, '+registeredName; }let checkingName=false;registerName.addEventListener('click',async()=>{if(!connectedWallet||checkingName)return;const value=playerName.value.trim(),wallet=connectedWallet,generation=walletGeneration;if(!/^[a-zA-Z0-9 _-]{3,16}$/.test(value)){entryStatus.textContent='Use 3–16 letters, numbers, spaces, underscores or hyphens.';return}checkingName=true;registerName.disabled=true;entryStatus.textContent='Checking username availability…';try{const response=await fetch(elitesApi+'rpc/sparkd_elites_username_available',{method:'POST',headers:{apikey:scoreKey,'Content-Type':'application/json'},body:JSON.stringify({p_name:value,p_wallet:wallet})});if(!response.ok)throw Error('Check unavailable');const available=await response.json();if(generation!==walletGeneration||wallet!==connectedWallet||playerName.value.trim()!==value)return;if(available!==true){entryStatus.textContent='Username in use. Choose a different username.';playerName.focus();return}await authCall('register',{username:value});await authenticatedProfile()}catch{if(generation===walletGeneration)entryStatus.textContent='Unable to check username. Please try again.'}finally{checkingName=false;registerName.disabled=!connectedWallet||!!registeredName}});playerName.addEventListener('input',()=>{registeredName='';syncEntry()});document.getElementById('phantomMobile').addEventListener('click',e=>{e.preventDefault();if(!connectedWallet)chooseWallet('phantom')});document.getElementById('solflareMobile')?.addEventListener('click',e=>{e.preventDefault();if(!connectedWallet)chooseWallet('solflare')});async function chooseWallet(wallet){
 if(pendingMobileSign?.p.wallet===wallet){
   const {p,params}=pendingMobileSign;
-  if(Date.now()-p.created<=270000){
-    launchMobile(p,'signMessage',params);
+  if(Date.now()-p.created<=MOBILE_SIGN_TTL){
+    launchMobile({...p,params},'signMessage',params);
     return;
   }
   resetMobile();
@@ -414,6 +466,6 @@ else accumulator=0;
 if((mode==='boss'||mode==='space')&&!arenaFrame.hidden&&state==='playing'){for(const direction of Object.keys(joyDirections))sendArena(direction,joyDirections[direction]);if(fireHeld)sendArena('fire',true)}if(runner3dReady&&mode==='runner'&&runnerFrame.contentWindow){runnerFrame.contentWindow.postMessage({type:'sparkd-runner-frame',y:hero.y,duck:duckHeld,invulnerable,invincibleTime,speed,stopped:state!=='playing',items:items.map(it=>({id:it.id,type:it.type,x:it.x,y:it.y,h:it.h}))},location.origin)}if(!canvas.hidden)window.SPARKDGraphics.draw({ctx,W,H,ground,particles,mode,arenaFrame,bossAttack,bossTier,weapons,boss,bossFlash,bossProjectiles,bossShots,arenaX,bossInvuln,invincibleTime,invulnerable,duckHeld,hero,state,elapsed,speed,items},ts/1000);requestAnimationFrame(frame)}
 // A browser may restore the previous in-memory game from its back/forward cache.
 // Re-entering the arcade must always be a new attempt, never a resumed level.
-window.addEventListener('pageshow',event=>{if(event.persisted){clearWallet();reset();state='ready';heading.textContent='SPARKD ELITES';message.textContent='Connect your wallet and create a new username to play.';startBtn.textContent='START GAME';overlay.hidden=false;pauseBtn.textContent='Ⅱ PAUSE';accumulator=0;last=performance.now()}});
+window.addEventListener('pageshow',event=>{if(event.persisted){if(state==='ready'){void handleMobileReturn();return}clearWallet();reset();state='ready';heading.textContent='SPARKD ELITES';message.textContent='Connect your wallet and create a new username to play.';startBtn.textContent='START GAME';overlay.hidden=false;pauseBtn.textContent='Ⅱ PAUSE';accumulator=0;last=performance.now()}});
 reset();state='ready';overlay.hidden=false;syncEntry();requestAnimationFrame(frame);
 })();
