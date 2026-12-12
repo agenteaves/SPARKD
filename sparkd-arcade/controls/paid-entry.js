@@ -33,7 +33,7 @@ export async function enterCompetition({
         'Open the arcade in a wallet browser that supports transaction signing.',
       );
     }
-    update('Getting a $3 SOL quote…');
+    update('Getting a quote for $3 worth of SOL…');
     const { quote } = await call('entry_quote');
     const {
       Connection,
@@ -99,7 +99,7 @@ export async function enterCompetition({
   }
 
   // A retry uses the original signed bytes and therefore the same transaction signature.
-  update('Confirming the entry with Solana…');
+  update('Waiting for Solana to confirm your payment…');
   if (
     receipt.transaction &&
     Date.now() < Date.parse(receipt.expiresAt) &&
