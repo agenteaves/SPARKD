@@ -224,7 +224,7 @@ async function refreshOnlineScores(){
     const list=document.getElementById('onlineEntries');
     list.replaceChildren();
     if(verification.status===404&&result.error==='Verified rankings unavailable'){
-      status.textContent='The competition leaderboard is empty until verified scores are posted.';
+      status.textContent='The Top 5 opens with the paid competition.';
       return;
     }
     if(!verification.ok||!Array.isArray(result.entries))throw Error('Rankings unavailable');
@@ -234,7 +234,7 @@ async function refreshOnlineScores(){
       list.append(li);
     }
     status.textContent=result.entries.length?
-      'Verified competition scores · Top 5 qualify for SOL prizes':'No verified scores this week.';
+      'Verified scores from paid entries · Top 5 qualify for SOL prizes':'No verified scores from paid entries this week.';
   }catch{
     if(request===rankingRequest)status.textContent='Global rankings unavailable. Retry refresh.';
   }

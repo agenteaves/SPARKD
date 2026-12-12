@@ -112,13 +112,9 @@ Deno.serve(async (req) => {
     const paidEntryRequired = paidEntryFlag || scheduledPaid;
     const paidEntryEnabled = competitionEnabled && paidEntryRequired;
     if (b.action === 'verified_top5') {
-      if (!competitionEnabled)
+      if (!paidEntryEnabled)
         return out({ error: 'Verified rankings unavailable' }, 404);
-      const { data, error } = await db.rpc(
-        paidEntryEnabled
-          ? 'sparkd_runner_paid_top5'
-          : 'sparkd_elites_verified_top5',
-      );
+      const { data, error } = await db.rpc('sparkd_runner_paid_top5');
       if (error) throw error;
       return out({ entries: data });
     }
