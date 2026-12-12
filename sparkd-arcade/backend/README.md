@@ -39,20 +39,20 @@
 
 ## Paid runner competition
 
-The arcade can request a time-limited $3 SPARKD quote, build a Token-2022
-BurnChecked transaction for a supported signing wallet, and bind its signature
-before broadcasting. The wallet must approve the burn. After finalization, the
-authenticated service checks the mint, amount, wallet, quote memo and execution
-time. The database admits one receipt per wallet and competition week. A paid
-entry shares the existing three-attempt quota, so the rollout must begin in a
-fresh competition week.
+The arcade prices a $3 SOL entry from SOL/USD and prepares a transfer to the
+configured Runner treasury. The player approves the transfer in their wallet.
+The authenticated service verifies the finalized transaction against the exact
+lamport amount, paying wallet, treasury, quote memo, and quote validity window.
+The database admits one receipt per wallet and competition week. Each entry
+unlocks three attempts. SPARKD purchases and burns are handled manually by the
+treasury operator.
 
-Apply the verification SQL before the paid-entry SQL in a test database.
-Select a Monday in `sparkd_runner_weeks` to open a runner competition. Paid
-entry requires both the replay and paid-entry service flags. Test wallet signing
-with the intended Solana RPC before enabling either production entry point.
-External mobile wallet redirects currently support sign-in. The paid entry
-button requires a wallet browser or desktop provider exposing `signTransaction`.
+Apply the verification and paid-entry SQL before [the SOL quote migration](sol-entry.sql).
+The entry service reads the treasury's public Solana address from
+`competition-config.json`. Include the configuration file when deploying the Edge
+Function. Test signing with the intended Solana RPC.
+The entry button requires an in-wallet browser or desktop provider that exposes
+`signTransaction`.
 
 The runner payout worker uses the same Coinbase CDP treasury as Meme of the
 Week. The SQL freezes the paid podium once the last replay window ends. The
@@ -66,9 +66,9 @@ a production week. Schedule the worker with the existing authenticated cron
 mechanism. Select runner weeks that are reserved for the runner competition.
 The source configuration keeps production entry and payouts disabled.
 
-The first approved paid week begins Monday, December 14, 2026 at 12:00 a.m.
+The previously selected opening was Monday, December 14, 2026 at 12:00 a.m.
 Central Time. Entry and new attempts close Saturday, December 19 at 6:00 p.m.
-Central Time. The database schedule activates the paid and verified paths at
+Central Time. The schedule has not been activated. The database schedule activates the paid and verified paths at
 opening. While no selected week is open after launch, new reservations are
 blocked. Apply [the schedule seed](first-paid-week.sql) only after deploying
 the matching database, Edge Function, and browser updates.

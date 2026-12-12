@@ -4,10 +4,9 @@
   "paidEntryEnabled": false,
   "automaticPayoutsEnabled": false,
   "entry": {
-    "asset": "SPARKD",
-    "mint": "BMU2rhUtANRS1hYKC1pQgxjcJ2Pn9PQURcf8CcRVpump",
+    "asset": "SOL",
     "usd": 3,
-    "method": "burn",
+    "method": "treasury-transfer",
     "attempts": 3,
     "verification": "automatic"
   },
@@ -42,5 +41,9 @@
   "security": {
     "mode": "full",
     "requireAuthoritativeReplay": true
+  },
+  "treasury": {
+    "address": "2dFYXBWy1s5kq3gZpZ9m3aQ4VkUDwVbUSnVes5rUXSe6",
+    "sparkdBuyAndBurn": "manual"
   }
 }
