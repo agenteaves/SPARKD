@@ -4,7 +4,7 @@ import {
   entryMemo,
 } from '../anti-cheat/entry-sol.mjs';
 
-const RPC_URL = 'https://api.mainnet-beta.solana.com';
+const RPC_URL = 'https://solana-rpc.publicnode.com';
 const storageKey = (wallet) => 'sparkd-runner-sol-entry-v1:' + wallet;
 const readReceipt = (wallet) =>
   JSON.parse(localStorage.getItem(storageKey(wallet)) || 'null');

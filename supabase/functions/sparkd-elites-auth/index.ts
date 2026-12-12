@@ -270,7 +270,7 @@ Deno.serve(async (req) => {
           return out({ error: 'Entry quote unavailable' }, 404);
         const response = await fetch(
           Deno.env.get('SPARKD_SOLANA_RPC_URL') ??
-            'https://api.mainnet-beta.solana.com',
+            'https://solana-rpc.publicnode.com',
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -338,6 +338,8 @@ Deno.serve(async (req) => {
         return out({ open: treasuryReady || !!entry, entered: !!entry });
       if (entry)
         return out({ error: 'This week’s entry is already active' }, 409);
+      if (s.wallet === treasury)
+        return out({ error: 'Use a different wallet to pay the Runner treasury.' }, 409);
       if (!treasuryReady)
         return out({ error: 'SOL entry is temporarily unavailable' }, 503);
       const response = await fetch(
