@@ -1,4 +1,4 @@
-import { enterCompetition, hasPendingEntry } from './paid-entry.js?build=20261212sol-preflight';
+import { enterCompetition, hasPendingEntry, recoverMobilePayment } from './paid-entry.js?build=20261212mobile-pay';
 import { COMPETITION_RULES, ARENA_LEVELS } from '../anti-cheat/competition-replay.mjs';
 import { applyRunnerInput, makeRunner, nextRandom, runnerStep, STEP, GROUND } from '../anti-cheat/runner-simulator.mjs';
 
@@ -75,6 +75,45 @@ function pendingMobileSession(){
   }catch{}
   return null;
 }
+async function handlePaymentReturn(){
+  const q=new URL(location.href).searchParams;
+  const id=q.get('payment_return');
+  if(!id)return;
+  let failure='';
+  try{
+    const pending=JSON.parse(sessionStorage.getItem('sparkd-payment-pending')||'null');
+    const p=JSON.parse(sessionStorage.getItem('sparkd-payment-wallet')||'null');
+    const session=pendingMobileSession();
+    if(!pending||pending.id!==id||!p||!session||session.address!==pending.wallet||p.address!==pending.wallet||Date.now()-pending.created>270000)throw Error('Payment approval expired. Request a fresh quote.');
+    if(q.has('errorCode'))throw Error('Payment approval cancelled. No new payment was sent.');
+    const nacl=await mobileCrypto();
+    const plain=nacl.box.open.after(b58decode(q.get('data')),b58decode(q.get('nonce')),b58decode(p.shared));
+    if(!plain)throw Error('Invalid payment response.');
+    const data=JSON.parse(new TextDecoder().decode(plain));
+    await recoverMobilePayment(pending.wallet,b58decode(data.transaction),pending.message,b58encode);
+    if(!connectedWallet)await finishWalletConnection(session.address,null,session.token);
+    if(connectedWallet===pending.wallet)paidEntryButton.click();
+  }catch(e){failure=e.message;}
+  finally{sessionStorage.removeItem('sparkd-payment-pending');history.replaceState(null,'',location.pathname);if(failure){await handleMobileReturn();entryStatus.textContent=failure;}}
+}
+async function mobilePaymentProvider(wallet){
+  const p=JSON.parse(sessionStorage.getItem('sparkd-payment-wallet')||'null');
+  if(!p||p.address!==wallet||!p.walletSession||!p.pub)return null;
+  return {signTransaction:async transaction=>{
+    const nacl=await mobileCrypto();
+    const nonce=nacl.randomBytes(24);
+    const raw=transaction.serialize({requireAllSignatures:false,verifySignatures:false});
+    const payload=nacl.box.after(new TextEncoder().encode(JSON.stringify({session:p.walletSession,transaction:b58encode(raw)})),nonce,b58decode(p.shared));
+    const id=randomId();
+    const redirect=new URL(location.pathname,location.origin);
+    redirect.searchParams.set('payment_return',id);
+    sessionStorage.setItem('sparkd-payment-pending',JSON.stringify({id,wallet,created:Date.now(),message:b58encode(transaction.serializeMessage())}));
+    const url=new URL(mobileWallets[p.wallet]+'signTransaction');
+    for(const [k,v] of Object.entries({dapp_encryption_public_key:p.pub,nonce:b58encode(nonce),payload:b58encode(payload),redirect_link:redirect.href}))url.searchParams.set(k,v);
+    location.assign(url.href);
+    return new Promise(()=>{});
+  }};
+}
 async function handleMobileReturn(){
   if(connecting||connectedWallet)return;
   const url=new URL(location.href);
@@ -114,13 +153,14 @@ async function handleMobileReturn(){
       })),nonce,shared);
       prepareMobileSign({
         wallet:pending.wallet,id:pending.id,stage:'sign',created:Date.now(),
-        shared:b58encode(shared),address:data.public_key,challenge:challenge.id
+        shared:b58encode(shared),address:data.public_key,challenge:challenge.id,pub:pending.pub,walletSession:data.session
       },{dapp_encryption_public_key:pending.pub,nonce:b58encode(nonce),payload:b58encode(payload)});
       return;
     }
     if(pending.stage!=='sign')throw Error('Invalid stage');
     const verified=await authCall('verify',{id:pending.challenge,signature:data.signature});
     if(!verified.token)throw Error('Wallet sign-in failed');
+    sessionStorage.setItem('sparkd-payment-wallet',JSON.stringify({wallet:pending.wallet,address:pending.address,shared:pending.shared,pub:pending.pub,walletSession:pending.walletSession}));
     shareMobileSession(pending.address,verified.token,id);
     resetMobile();
     await finishWalletConnection(pending.address,null,verified.token);
@@ -137,6 +177,7 @@ function setWalletStatus(s){walletStatus.textContent=s}
 function clearWallet(){
 try{
   sessionStorage.removeItem(mobileSessionKey);
+  sessionStorage.removeItem('sparkd-payment-wallet');
   sessionStorage.removeItem(mobileFlowKey);
   const handoff=JSON.parse(localStorage.getItem(mobileHandoffKey)||'null');
   if(handoff?.address===connectedWallet)localStorage.removeItem(mobileHandoffKey);
@@ -305,7 +346,7 @@ paidEntryButton.addEventListener('click',async()=>{
   paying=true;syncEntry();
   let failure='';
   try{
-    const complete=await enterCompetition({wallet,provider:connectedProvider,call:authCall,
+    const complete=await enterCompetition({wallet,provider:connectedProvider||await mobilePaymentProvider(wallet),call:authCall,
       encodeSignature:b58encode,isCurrent:()=>generation===walletGeneration,
       update:message=>{if(generation===walletGeneration)entryStatus.textContent=message}});
     if(complete&&generation===walletGeneration){await authenticatedProfile();startBtn.scrollIntoView({block:'center'});}
@@ -346,7 +387,7 @@ if(pendingMobileSign?.p.wallet===wallet){
   }
   resetMobile();
 }
-const provider=wallet==='phantom'?(window.phantom?.solana||(window.solana?.isPhantom?window.solana:null)):(window.solflare||(window.solana?.isSolflare?window.solana:null));if(provider?.connect){resetMobile();await connectSelectedWallet(provider)}else await startMobile(wallet)}queueMicrotask(handleMobileReturn);
+const provider=wallet==='phantom'?(window.phantom?.solana||(window.solana?.isPhantom?window.solana:null)):(window.solflare||(window.solana?.isSolflare?window.solana:null));if(provider?.connect){resetMobile();await connectSelectedWallet(provider)}else await startMobile(wallet)}queueMicrotask(async()=>{if(new URL(location.href).searchParams.has('payment_return')){await handlePaymentReturn();}else await handleMobileReturn();});
 window.addEventListener('storage',event=>{
   if(event.key===mobileHandoffKey&&event.newValue&&!document.hidden)void handleMobileReturn();
 });
