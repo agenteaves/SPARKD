@@ -7,12 +7,19 @@ import {
 } from '../../../sparkd-arcade/anti-cheat/competition-replay.mjs';
 
 import {
-  SPARKD_MINT,
-  verifyEntryBurn,
-} from '../../../sparkd-arcade/anti-cheat/entry-burn.mjs';
+  entryLamports,
+  verifySolEntry,
+} from '../../../sparkd-arcade/anti-cheat/entry-sol.mjs';
 
-const replayFlag =
-  Deno.env.get('SPARKD_COMPETITION_REPLAY_ENABLED') === 'true';
+const treasury = Deno.env.get('SPARKD_RUNNER_SOL_TREASURY')?.trim() ?? '';
+let treasuryReady = false;
+try {
+  treasuryReady =
+    bs58.decode(treasury).length === 32 &&
+    treasury !== '11111111111111111111111111111111';
+} catch {}
+
+const replayFlag = Deno.env.get('SPARKD_COMPETITION_REPLAY_ENABLED') === 'true';
 const paidEntryFlag = Deno.env.get('SPARKD_PAID_ENTRY_ENABLED') === 'true';
 const maxBodyBytes = 512 * 1024;
 const validRunId = (value: unknown) =>
@@ -79,9 +86,24 @@ Deno.serve(async (req) => {
     if (raw.length > 8192 && b.action !== 'finish_competition')
       return out({ error: 'Too large' }, 413);
     let scheduledPaid = false;
-    if (['profile', 'reserve', 'verified_top5', 'finish_competition', 'entry_status', 'entry_quote', 'entry_bind', 'entry_confirm'].includes(b.action)) {
+    if (
+      [
+        'profile',
+        'reserve',
+        'verified_top5',
+        'finish_competition',
+        'entry_status',
+        'entry_quote',
+        'entry_bind',
+        'entry_confirm',
+      ].includes(b.action)
+    ) {
       const { data, error } = await db.rpc('sparkd_runner_paid_launched');
-      if (error) return out({ error: 'Competition schedule temporarily unavailable' }, 503);
+      if (error)
+        return out(
+          { error: 'Competition schedule temporarily unavailable' },
+          503,
+        );
       scheduledPaid = data === true;
     }
     const competitionEnabled = replayFlag || scheduledPaid;
@@ -194,7 +216,11 @@ Deno.serve(async (req) => {
         );
       return out({ ok: true });
     }
-    if (b.action === 'entry_status' && paidEntryRequired && !competitionEnabled) {
+    if (
+      b.action === 'entry_status' &&
+      paidEntryRequired &&
+      !competitionEnabled
+    ) {
       return out({ open: false, entered: false });
     }
     if (
@@ -232,7 +258,7 @@ Deno.serve(async (req) => {
         const { data: quote, error } = await db
           .from('sparkd_runner_entry_quotes')
           .select(
-            'id,wallet,raw_amount,created_at,expires_at,signed_transaction',
+            'id,wallet,raw_amount,treasury,created_at,expires_at,signed_transaction',
           )
           .eq('id', b.quote)
           .eq('wallet', s.wallet)
@@ -273,8 +299,11 @@ Deno.serve(async (req) => {
             { error: 'Waiting for Solana finalization. Retry confirmation.' },
             409,
           );
-        if (!verifyEntryBurn(transaction, quote, b.signature))
-          return out({ error: 'Burn does not match the entry quote' }, 422);
+        if (!verifySolEntry(transaction, quote, b.signature))
+          return out(
+            { error: 'SOL payment does not match the entry quote' },
+            422,
+          );
         const { data: accepted, error: acceptError } = await db.rpc(
           'sparkd_runner_accept_entry',
           {
@@ -304,32 +333,26 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (entryError) throw entryError;
       if (b.action === 'entry_status')
-        return out({ open: true, entered: !!entry });
+        return out({ open: treasuryReady || !!entry, entered: !!entry });
       if (entry)
         return out({ error: 'This week’s entry is already active' }, 409);
+      if (!treasuryReady)
+        return out({ error: 'SOL entry is temporarily unavailable' }, 503);
       const response = await fetch(
-        Deno.env.get('SUPABASE_URL') + '/functions/v1/sparkd-burn-quote',
+        'https://api.coinbase.com/v2/prices/SOL-USD/spot',
         {
-          headers: { apikey: req.headers.get('apikey') ?? '' },
           signal: AbortSignal.timeout(10000),
         },
       );
-      if (!response.ok) return out({ error: 'SPARKD price unavailable' }, 503);
-      const price = await response.json();
-      if (
-        !price.success ||
-        price.mint !== SPARKD_MINT ||
-        price.targetEntryUsd !== 3 ||
-        typeof price.rawBurnAmount !== 'string' ||
-        !/^[1-9][0-9]{0,15}$/.test(price.rawBurnAmount) ||
-        !(Date.parse(price.quoteExpiresAt) > Date.now())
-      )
-        return out({ error: 'SPARKD quote unavailable' }, 503);
+      if (!response.ok) return out({ error: 'SOL price unavailable' }, 503);
+      const lamports = entryLamports((await response.json()).data?.amount);
+      if (!lamports) return out({ error: 'SOL quote unavailable' }, 503);
       const { data: quote, error: quoteError } = await db.rpc(
-        'sparkd_runner_issue_quote',
+        'sparkd_runner_issue_sol_quote',
         {
           p_wallet: s.wallet,
-          p_raw: price.rawBurnAmount,
+          p_raw: lamports,
+          p_treasury: treasury,
         },
       );
       if (quoteError)

@@ -1,12 +1,11 @@
 import {
-  SPARKD_MINT,
-  SPARKD_DECIMALS,
-  TOKEN_2022,
   MEMO_PROGRAM,
-} from '../anti-cheat/entry-burn.mjs';
+  LAMPORTS_PER_SOL,
+  entryMemo,
+} from '../anti-cheat/entry-sol.mjs';
 
 const RPC_URL = 'https://api.mainnet-beta.solana.com';
-const storageKey = (wallet) => 'sparkd-runner-entry-v1:' + wallet;
+const storageKey = (wallet) => 'sparkd-runner-sol-entry-v1:' + wallet;
 const readReceipt = (wallet) =>
   JSON.parse(localStorage.getItem(storageKey(wallet)) || 'null');
 
@@ -34,62 +33,54 @@ export async function enterCompetition({
         'Open the arcade in a wallet browser that supports transaction signing.',
       );
     }
-    update('Getting a $3 SPARKD quote…');
+    update('Getting a $3 SOL quote…');
     const { quote } = await call('entry_quote');
-    const { Connection, PublicKey, Transaction, TransactionInstruction } =
-      await import('https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/+esm');
+    const {
+      Connection,
+      PublicKey,
+      SystemProgram,
+      Transaction,
+      TransactionInstruction,
+    } = await import(
+      'https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/+esm'
+    );
     const rpc = new Connection(RPC_URL, 'confirmed');
     const owner = new PublicKey(wallet);
-    const mint = new PublicKey(SPARKD_MINT);
-    const amount = BigInt(quote.rawAmount);
-    const { value: accounts } = await rpc.getParsedTokenAccountsByOwner(owner, {
-      mint,
-    });
-    const account = accounts.find(
-      ({ account }) =>
-        account.owner.toBase58() === TOKEN_2022 &&
-        BigInt(account.data.parsed.info.tokenAmount.amount) >= amount,
-    );
-    if (!account)
-      throw Error(
-        'A SPARKD token account must have enough tokens for this entry.',
-      );
+    const recipient = new PublicKey(quote.treasury);
+    const lamports = Number(quote.lamports);
+    if (
+      !Number.isSafeInteger(lamports) ||
+      lamports <= 0 ||
+      recipient.equals(owner)
+    ) {
+      throw Error('Invalid SOL entry quote.');
+    }
     const blockhash = await rpc.getLatestBlockhash();
-    const exactTokens = (Number(amount) / 10 ** SPARKD_DECIMALS).toLocaleString(
-      undefined,
-      {
-        maximumFractionDigits: SPARKD_DECIMALS,
-      },
-    );
+    const exactSol = (lamports / LAMPORTS_PER_SOL)
+      .toFixed(9)
+      .replace(/0+$/, '')
+      .replace(/\.$/, '');
     if (!isCurrent() || Date.now() >= Date.parse(quote.expiresAt))
       throw Error('Request a fresh quote.');
     if (
       !window.confirm(
-        'Burn ' +
-          exactTokens +
-          ' SPARKD (about $3) to unlock three attempts? This burn is permanent. Solana fees also apply.',
+        'Pay ' +
+          exactSol +
+          ' SOL (about $3) to the Runner treasury to unlock three attempts? Solana fees also apply.',
       )
     )
       return false;
 
-    const data = new Uint8Array(10);
-    data[0] = 15; // Token-2022 BurnChecked
-    new DataView(data.buffer).setBigUint64(1, amount, true);
-    data[9] = SPARKD_DECIMALS;
     const transaction = new Transaction({ ...blockhash, feePayer: owner }).add(
-      new TransactionInstruction({
-        programId: new PublicKey(TOKEN_2022),
-        keys: [
-          { pubkey: account.pubkey, isSigner: false, isWritable: true },
-          { pubkey: mint, isSigner: false, isWritable: true },
-          { pubkey: owner, isSigner: true, isWritable: false },
-        ],
-        data,
+      SystemProgram.transfer({
+        fromPubkey: owner,
+        toPubkey: recipient,
+        lamports,
       }),
       new TransactionInstruction({
         programId: new PublicKey(MEMO_PROGRAM),
         keys: [],
-        data: new TextEncoder().encode('SPARKD runner entry:' + quote.id),
+        data: new TextEncoder().encode(entryMemo(quote.id)),
       }),
     );
     const signed = await provider.signTransaction(transaction);
