@@ -15,7 +15,7 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
-  if (Deno.env.get('SPARKD_RUNNER_PAYOUT_ENABLED') !== 'true')
+  if (Deno.env.get('SPARKD_RUNNER_PAYOUT_ENABLED') === 'false')
     return json({ error: 'Runner payouts disabled' }, 404);
   const url = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
