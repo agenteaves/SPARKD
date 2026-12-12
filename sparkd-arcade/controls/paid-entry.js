@@ -89,7 +89,9 @@ export async function enterCompetition({
       throw Error('Request a fresh quote.');
     if (!window.confirm('Pay ' + exactSol + ' SOL (about $3) plus ' + format(fee.value) + ' SOL network fee? Total: ' + format(required) + ' SOL. This unlocks three attempts.'))
       return false;
+    sessionStorage.setItem('sparkd-payment-quote:'+wallet,JSON.stringify({quote:quote.id,expiresAt:quote.expiresAt,lastValidBlockHeight:blockhash.lastValidBlockHeight}));
     const signed = await provider.signTransaction(transaction);
+    sessionStorage.removeItem('sparkd-payment-quote:'+wallet);
     if (!isCurrent() || Date.now() >= Date.parse(quote.expiresAt))
       throw Error('Quote expired before broadcast.');
     if (!signed.signature) throw Error('Wallet did not sign the transaction.');
@@ -162,4 +164,16 @@ export async function enterCompetition({
     }
     throw error;
   }
+}
+
+export async function recoverMobilePayment(wallet,raw,message,encode){
+  const key='sparkd-payment-quote:'+wallet;
+  const quote=JSON.parse(sessionStorage.getItem(key)||'null');
+  if(!quote||Date.now()>=Date.parse(quote.expiresAt))throw Error('Payment quote expired. Request a fresh quote.');
+  const {Transaction}=await import('https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/+esm');
+  const signed=Transaction.from(raw);
+  if(encode(signed.serializeMessage())!==message||signed.feePayer?.toBase58()!==wallet||!signed.signature||!signed.verifySignatures())throw Error('Invalid signed payment.');
+  const receipt={...quote,signature:encode(signed.signature),transaction:Array.from(signed.serialize())};
+  localStorage.setItem(storageKey(wallet),JSON.stringify(receipt));
+  sessionStorage.removeItem(key);
 }
