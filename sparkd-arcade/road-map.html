@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#070b09">
+  <title>Elites Road Map | SPARKD</title>
+  <link rel="stylesheet" href="./graphics/game.css?build=20261212roadmap">
+</head>
+<body>
+  <main class="road-map">
+    <header>
+      <h1>Elites Road Map</h1>
+      <p>Runner treasury and on-chain activity</p>
+      <a class="road-map-link" href="./">Back to Elite Runner</a>
+    </header>
+    <section class="mission" aria-labelledby="treasuryHeading">
+      <h2 id="treasuryHeading">Elites entry treasury</h2>
+      <dl class="treasury-balances">
+        <div><dt>SOL balance</dt><dd id="solBalance">—</dd></div>
+        <div><dt>SPARKD balance</dt><dd id="sparkdBalance">—</dd></div>
+      </dl>
+      <p><a id="treasuryAddress" class="treasury-address" target="_blank" rel="noopener noreferrer"></a></p>
+      <p>Entry payments go to this wallet. Prize payouts come from the <a href="https://solscan.io/account/8D3DXWWrxbiHZWTNLJ2msx4MyZWVVCdbPm3oCCJqMB21" target="_blank" rel="noopener noreferrer">Meme of the Week treasury</a>.</p>
+      <button id="refreshTreasury" type="button">Refresh</button>
+      <p id="treasuryStatus" role="status">Loading finalized balances…</p>
+    </section>
+    <section class="mission" aria-labelledby="activityHeading">
+      <h2 id="activityHeading">Recent on-chain activity</h2>
+      <p>Shows recent transactions involving the treasury wallet and its current SPARKD token accounts. Burns from other wallets appear in those wallets’ histories.</p>
+      <p id="activityStatus" role="status">Loading activity…</p>
+      <ul class="treasury-activity" id="treasuryActivity"></ul>
+      <a id="fullHistory" target="_blank" rel="noopener noreferrer">View full wallet history</a>
+    </section>
+  </main>
+  <script type="module" src="./controls/road-map.mjs"></script>
+</body>
+</html>
