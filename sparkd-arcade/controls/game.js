@@ -319,11 +319,25 @@ function syncEntry(){
   paidEntryButton.hidden=!paidMode||!registeredName||entered||(!entryOpen&&!pendingEntry);
   paidEntryButton.disabled=paying;
   paidEntryButton.textContent=pendingEntry?'CHECK SOL PAYMENT':'GET $3 QUOTE IN SOL';
-playerName.disabled=!profileReady||!!registeredName;registerName.disabled=!profileReady||!!registeredName;registerName.hidden=!!registeredName;startBtn.disabled=!profileReady||!serverToken||!connectedWallet||!registeredName||attemptPending||paying||(paidMode&&(!entryOpen||!entered));if(state==='ready'){
-    if(paidMode&&!entryOpen)startBtn.textContent='COMPETITION CLOSED';
+playerName.disabled=!profileReady||!!registeredName||attemptPending;registerName.hidden=true;startBtn.disabled=!profileReady||!serverToken||!connectedWallet||(!registeredName&&!playerName.value.trim())||attemptPending||paying||(paidMode&&!!registeredName&&(!entryOpen||!entered));if(state==='ready'){
+    if(!registeredName)startBtn.textContent='START GAME';
+    else if(paidMode&&!entryOpen)startBtn.textContent='COMPETITION CLOSED';
     else if(paidMode&&!entered)startBtn.textContent='ENTRY REQUIRED';
     else startBtn.textContent=connectedWallet&&attemptsUsed(connectedWallet)>=3?'CHECK WEEKLY ATTEMPTS':'START GAME';
-  }document.getElementById('weeklyAttempts').textContent=paidMode&&!entered?'Three attempts unlock after your SOL payment is confirmed.':connectedWallet?attemptsUsed(connectedWallet)+' / 3 attempts used · '+(3-attemptsUsed(connectedWallet))+' remaining · Week of '+weekKey()+' · Resets Monday (Central Time) · Server limit':'Connect wallet to see weekly attempts';entryStatus.textContent=!connectedWallet?'Connect your wallet first.':!profileReady?(registeredName?'WELCOME BACK, '+registeredName+' · Checking competition status.':'Loading your player profile.'):!registeredName?'Create your hero username to unlock gameplay.':paidMode&&!entryOpen?'WELCOME BACK, '+registeredName+' · Competition is closed.':paidMode&&!entered?'WELCOME BACK, '+registeredName+' · Get a SOL quote, then approve the entry payment in your wallet.':'WELCOME BACK, '+registeredName; }let checkingName=false;registerName.addEventListener('click',async()=>{if(!connectedWallet||checkingName)return;const value=playerName.value.trim(),wallet=connectedWallet,generation=walletGeneration;if(!/^[a-zA-Z0-9 _-]{3,16}$/.test(value)){entryStatus.textContent='Use 3–16 letters, numbers, spaces, underscores or hyphens.';return}checkingName=true;registerName.disabled=true;entryStatus.textContent='Checking username availability…';try{const response=await fetch(elitesApi+'rpc/sparkd_elites_username_available',{method:'POST',headers:{apikey:scoreKey,'Content-Type':'application/json'},body:JSON.stringify({p_name:value,p_wallet:wallet})});if(!response.ok)throw Error('Check unavailable');const available=await response.json();if(generation!==walletGeneration||wallet!==connectedWallet||playerName.value.trim()!==value)return;if(available!==true){entryStatus.textContent='Username in use. Choose a different username.';playerName.focus();return}await authCall('register',{username:value});await authenticatedProfile()}catch{if(generation===walletGeneration)entryStatus.textContent='Unable to check username. Please try again.'}finally{checkingName=false;registerName.disabled=!connectedWallet||!!registeredName}});playerName.addEventListener('input',()=>{registeredName='';syncEntry()});document.getElementById('phantomMobile').addEventListener('click',e=>{e.preventDefault();if(!connectedWallet)chooseWallet('phantom')});document.getElementById('solflareMobile')?.addEventListener('click',e=>{e.preventDefault();if(!connectedWallet)chooseWallet('solflare')});async function chooseWallet(wallet){
+  }document.getElementById('weeklyAttempts').textContent=paidMode&&!entered?'Three attempts unlock after your SOL payment is confirmed.':connectedWallet?attemptsUsed(connectedWallet)+' / 3 attempts used · '+(3-attemptsUsed(connectedWallet))+' remaining · Week of '+weekKey()+' · Resets Monday (Central Time) · Server limit':'Connect wallet to see weekly attempts';entryStatus.textContent=!connectedWallet?'Connect your wallet first.':!profileReady?(registeredName?'WELCOME BACK, '+registeredName+' · Checking competition status.':'Loading your player profile.'):!registeredName?'Enter your hero username, then press START GAME.':paidMode&&!entryOpen?'WELCOME BACK, '+registeredName+' · Competition is closed.':paidMode&&!entered?'WELCOME BACK, '+registeredName+' · Get a SOL quote, then approve the entry payment in your wallet.':'WELCOME BACK, '+registeredName; }async function registerPlayerName(value,generation){
+  if(!/^[a-zA-Z0-9 _-]{3,16}$/.test(value))throw Error('Use 3–16 letters, numbers, spaces, underscores or hyphens.');
+  const wallet=connectedWallet;
+  const response=await fetch(elitesApi+'rpc/sparkd_elites_username_available',{method:'POST',headers:{apikey:scoreKey,'Content-Type':'application/json'},body:JSON.stringify({p_name:value,p_wallet:wallet})});
+  if(!response.ok)throw Error('Username check unavailable. Please try again.');
+  const available=await response.json();
+  if(generation!==walletGeneration||wallet!==connectedWallet)throw Error('Wallet changed.');
+  if(available!==true)throw Error('Username in use. Choose a different username.');
+  await authCall('register',{username:value});
+  if(generation!==walletGeneration)return;
+  await authenticatedProfile();
+}
+playerName.addEventListener('input',()=>syncEntry());
+document.getElementById('phantomMobile').addEventListener('click',e=>{e.preventDefault();if(!connectedWallet)chooseWallet('phantom')});document.getElementById('solflareMobile')?.addEventListener('click',e=>{e.preventDefault();if(!connectedWallet)chooseWallet('solflare')});async function chooseWallet(wallet){
 if(pendingMobileSign?.p.wallet===wallet){
   const {p,params}=pendingMobileSign;
   if(Date.now()-p.created<=MOBILE_SIGN_TTL){
@@ -391,12 +405,13 @@ function exitGame(){state='ready';activeRun=null;competitionSession=null;leavePl
 
 async function begin(){
   if(attemptPending||state==='playing'||state==='paused')return;
-  if(!profileReady||!serverToken||!connectedWallet||!registeredName){
+  if(!profileReady||!serverToken||!connectedWallet){
     syncEntry();
     document.getElementById('walletPanel').scrollIntoView({block:'center'});
     return;
   }
   const generation=walletGeneration;
+  const requestedName=playerName.value.trim();
   attemptPending=true;
   syncEntry();
   startBtn.textContent='STARTING…';
@@ -406,6 +421,7 @@ async function begin(){
     // Refresh the server quota even if the tab stayed open through Monday.
     await authenticatedProfile();
     if(generation!==walletGeneration)return;
+    if(!registeredName){await registerPlayerName(requestedName,generation);if(generation!==walletGeneration)return;if(!registeredName)throw Error('Username registration incomplete. Please retry.');}
     if(paidMode&&(!entryOpen||!entered)){failure='An active competition entry is required.';return}
     if(serverUsed>=3){
       failure='All three weekly attempts used. Return Monday.';
@@ -434,7 +450,7 @@ async function begin(){
   }finally{
     attemptPending=false;
     syncEntry();
-    if(failure){entryStatus.textContent=failure;message.textContent=failure;startBtn.scrollIntoView({block:'center'});}
+    if(failure){if(!registeredName&&generation===walletGeneration)playerName.value=requestedName;syncEntry();entryStatus.textContent=failure;message.textContent=failure;if(!registeredName)playerName.focus();else if(paidMode&&!entered)paidEntryButton.scrollIntoView({block:'center'});else startBtn.scrollIntoView({block:'center'});}
   }
 }
 window.addEventListener('storage',e=>{if(e.key?.startsWith('sparkd-weekly-v1:'))syncEntry()});setInterval(()=>{if(state!=='playing'&&state!=='paused')syncEntry()},30000);
