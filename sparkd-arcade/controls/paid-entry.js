@@ -62,15 +62,6 @@ export async function enterCompetition({
       .replace(/\.$/, '');
     if (!isCurrent() || Date.now() >= Date.parse(quote.expiresAt))
       throw Error('Request a fresh quote.');
-    if (
-      !window.confirm(
-        'Pay ' +
-          exactSol +
-          ' SOL (about $3) to the Runner treasury to unlock three attempts? Solana fees also apply.',
-      )
-    )
-      return false;
-
     const transaction = new Transaction({ ...blockhash, feePayer: owner }).add(
       SystemProgram.transfer({
         fromPubkey: owner,
@@ -83,6 +74,21 @@ export async function enterCompetition({
         data: new TextEncoder().encode(entryMemo(quote.id)),
       }),
     );
+    update('Checking SOL balance and network fee…');
+    const [balance, fee] = await Promise.all([
+      rpc.getBalance(owner, 'confirmed'),
+      rpc.getFeeForMessage(transaction.compileMessage(), 'confirmed'),
+    ]);
+    if (!Number.isSafeInteger(balance) || !Number.isSafeInteger(fee.value) || fee.value < 0)
+      throw Error('Unable to calculate the SOL network fee. Request a fresh quote.');
+    const required = lamports + fee.value;
+    const format = n => (n / LAMPORTS_PER_SOL).toFixed(9);
+    if (balance < required)
+      throw Error('Insufficient SOL. Required: ' + format(required) + ' SOL (entry ' + exactSol + ' + fee ' + format(fee.value) + '). Available: ' + format(balance) + ' SOL. Add SOL and try again.');
+    if (!isCurrent() || Date.now() >= Date.parse(quote.expiresAt))
+      throw Error('Request a fresh quote.');
+    if (!window.confirm('Pay ' + exactSol + ' SOL (about $3) plus ' + format(fee.value) + ' SOL network fee? Total: ' + format(required) + ' SOL. This unlocks three attempts.'))
+      return false;
     const signed = await provider.signTransaction(transaction);
     if (!isCurrent() || Date.now() >= Date.parse(quote.expiresAt))
       throw Error('Quote expired before broadcast.');
