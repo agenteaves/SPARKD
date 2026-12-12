@@ -123,7 +123,7 @@ async function handleMobileReturn(){
   try{
     const pending=JSON.parse(localStorage.getItem(mobileKey)||'null');
     const age=Date.now()-pending?.created;
-    const valid=pending&&Object.hasOwn(mobileWallets,pending.wallet)&&age>=0&&
+    const valid=pending&&Object.prototype.hasOwnProperty.call(mobileWallets,pending.wallet)&&age>=0&&
       age<=(pending.stage==='sign'?MOBILE_SIGN_TTL:MOBILE_CONNECT_TTL);
     if(!id){
       const session=pendingMobileSession();
@@ -193,7 +193,7 @@ async function refreshSparkdBalance(){
       method:'POST',
       headers:{apikey:scoreKey,'Content-Type':'application/json'},
       body:JSON.stringify({owner:wallet}),
-      signal:AbortSignal.timeout(18000)
+      signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(18000):undefined
     });
     if(!response.ok)throw Error('Balance service unavailable');
     const {balance}=await response.json();
@@ -340,12 +340,27 @@ if(paidMode&&registeredName){
   entryOpen=status.open===true;entered=status.entered===true;
 }
 profileReady=true;serverUsed=Number(d.stats?.used)||0;best=Number(d.stats?.best)||0;bestEl.textContent=best;syncEntry()}
+async function checkGameCompatibility(){
+  if(!window.isSecureContext||!window.crypto?.getRandomValues||typeof fetch!=='function')throw Error('This browser lacks secure web features. Open the game in an updated browser over HTTPS.');
+  if(!window.PointerEvent)throw Error('This browser lacks the pointer controls required for gameplay. Update your browser.');
+  try{
+    for(const storage of [localStorage,sessionStorage]){const key='sparkd-compatibility-test';storage.setItem(key,'1');storage.removeItem(key);}
+  }catch{throw Error('Browser storage is blocked. Enable site storage or use a regular browser window.');}
+  const canvas=document.createElement('canvas');
+  const gl=canvas.getContext('webgl2');
+  if(!gl)throw Error('This device or browser does not support WebGL 2, required for the boss battles. Enable hardware acceleration or try another device.');
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  try{await import('https://cdn.jsdelivr.net/npm/three@0.170.0/+esm');}
+  catch{throw Error('The 3D game library could not load. Check your internet connection or browser content blockers and retry.');}
+}
 paidEntryButton.addEventListener('click',async()=>{
   if(paying||!serverToken||!connectedWallet)return;
   const wallet=connectedWallet,generation=walletGeneration;
   paying=true;syncEntry();
   let failure='';
   try{
+    await checkGameCompatibility();
+    if(generation!==walletGeneration)return;
     const complete=await enterCompetition({wallet,provider:connectedProvider||await mobilePaymentProvider(wallet),call:authCall,
       encodeSignature:b58encode,isCurrent:()=>generation===walletGeneration,
       update:message=>{if(generation===walletGeneration)entryStatus.textContent=message}});
@@ -468,6 +483,8 @@ async function begin(){
       failure='All three weekly attempts used. Return Monday.';
       return;
     }
+    await checkGameCompatibility();
+    if(generation!==walletGeneration)return;
     const result=await authCall('reserve');
     if(generation!==walletGeneration)return;
     activeRun=result.run.id;
