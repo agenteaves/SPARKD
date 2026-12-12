@@ -220,33 +220,21 @@ async function refreshOnlineScores(){
       body:JSON.stringify({action:'verified_top5'})
     });
     const result=await verification.json();
-    const verified=verification.ok;
-    let rows=result.entries;
-    if(!verified){
-      if(verification.status!==404&&!(verification.status===401&&result.error==='Login required')){
-        throw Error('Rankings unavailable');
-      }
-      const response=await fetch(elitesApi+'rpc/sparkd_elites_free_top5',{
-        method:'POST',headers:{apikey:scoreKey,'Content-Type':'application/json'},body:'{}'
-      });
-      if(!response.ok)throw Error('Rankings unavailable');
-      rows=await response.json();
-    }
     if(request!==rankingRequest)return;
     const list=document.getElementById('onlineEntries');
     list.replaceChildren();
-    for(const entry of rows){
+    if(verification.status===404&&result.error==='Verified rankings unavailable'){
+      status.textContent='The competition leaderboard is empty until verified scores are posted.';
+      return;
+    }
+    if(!verification.ok||!Array.isArray(result.entries))throw Error('Rankings unavailable');
+    for(const entry of result.entries){
       const li=document.createElement('li');
       li.textContent=entry.username+' — '+Number(entry.score).toLocaleString()+' pts';
       list.append(li);
     }
-    if(!rows.length){
-      const li=document.createElement('li');
-      li.textContent=verified?'No verified scores this week.':'No completed scores this week.';
-      list.append(li);
-    }
-    status.textContent=verified?'Verified competition scores · Top 5 qualify for SOL prizes':
-      'Practice rankings · Scores unverified · No prizes for practice runs';
+    status.textContent=result.entries.length?
+      'Verified competition scores · Top 5 qualify for SOL prizes':'No verified scores this week.';
   }catch{
     if(request===rankingRequest)status.textContent='Global rankings unavailable. Retry refresh.';
   }
