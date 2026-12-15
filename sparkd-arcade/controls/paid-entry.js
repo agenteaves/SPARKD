@@ -89,7 +89,7 @@ export async function enterCompetition({
       throw Error('Request a fresh quote.');
     if (!window.confirm('Pay ' + exactSol + ' SOL (about $3) plus ' + format(fee.value) + ' SOL network fee? Total: ' + format(required) + ' SOL. This unlocks three attempts.'))
       return false;
-    sessionStorage.setItem('sparkd-payment-quote:'+wallet,JSON.stringify({quote:quote.id,expiresAt:quote.expiresAt,lastValidBlockHeight:blockhash.lastValidBlockHeight}));
+    sessionStorage.setItem('sparkd-payment-quote:'+wallet,JSON.stringify({quote:quote.id,expiresAt:quote.expiresAt,lastValidBlockHeight:blockhash.lastValidBlockHeight,blockhash:blockhash.blockhash,treasury:quote.treasury,lamports}));
     const signed = await provider.signTransaction(transaction);
     sessionStorage.removeItem('sparkd-payment-quote:'+wallet);
     if (!isCurrent() || Date.now() >= Date.parse(quote.expiresAt))
@@ -170,9 +170,30 @@ export async function recoverMobilePayment(wallet,raw,message,encode){
   const key='sparkd-payment-quote:'+wallet;
   const quote=JSON.parse(sessionStorage.getItem(key)||'null');
   if(!quote||Date.now()>=Date.parse(quote.expiresAt))throw Error('Payment quote expired. Request a fresh quote.');
-  const {Transaction}=await import('https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/+esm');
+  const {Transaction,SystemInstruction,SystemProgram}=await import('https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/+esm');
   const signed=Transaction.from(raw);
-  if(encode(signed.serializeMessage())!==message||signed.feePayer?.toBase58()!==wallet||!signed.signature||!signed.verifySignatures())throw Error('Invalid signed payment.');
+  if(signed.feePayer?.toBase58()!==wallet)throw Error('Payment rejected: wallet fee payer changed (PAY-01).');
+  if(!signed.signature||!signed.verifySignatures())throw Error('Payment rejected: wallet signature is missing or invalid (PAY-02).');
+  // Wallets can recompile account ordering. Validate the actual authorized
+  // instructions instead of requiring byte-identical message serialization.
+  if(encode(signed.serializeMessage())!==message){
+    if(!quote.treasury||!Number.isSafeInteger(quote.lamports)||signed.recentBlockhash!==quote.blockhash||signed.signatures.length!==1)throw Error('Payment rejected: transaction details changed (PAY-03). Request a fresh quote.');
+    let transfers=0,memos=0,limits=0;
+    for(const ix of signed.instructions){
+      const program=ix.programId.toBase58();
+      if(program===SystemProgram.programId.toBase58()){
+        let t;try{t=SystemInstruction.decodeTransfer(ix);}catch{throw Error('Payment rejected: unexpected transfer instruction (PAY-04).');}
+        if(ix.keys.length!==2||t.fromPubkey.toBase58()!==wallet||t.toPubkey.toBase58()!==quote.treasury||String(t.lamports)!==String(quote.lamports))throw Error('Payment rejected: transfer amount or recipient changed (PAY-04).');
+        transfers++;
+      }else if(program===MEMO_PROGRAM){
+        if(ix.keys.length||new TextDecoder().decode(ix.data)!==entryMemo(quote.quote))throw Error('Payment rejected: entry reference changed (PAY-05).');
+        memos++;
+      }else if(program==='ComputeBudget111111111111111111111111111111'&&ix.keys.length===0&&ix.data.length===5&&ix.data[0]===2){
+        limits++;
+      }else{throw Error('Payment rejected: wallet added an unexpected instruction or priority fee (PAY-06).');}
+    }
+    if(transfers!==1||memos!==1||limits>1)throw Error('Payment rejected: unexpected instruction count (PAY-07).');
+  }
   const receipt={...quote,signature:encode(signed.signature),transaction:Array.from(signed.serialize())};
   localStorage.setItem(storageKey(wallet),JSON.stringify(receipt));
   sessionStorage.removeItem(key);
