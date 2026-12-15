@@ -1,4 +1,4 @@
-import { enterCompetition, hasPendingEntry, recoverMobilePayment } from './paid-entry.js?build=20261215signed-validation';
+import { enterCompetition, hasPendingEntry, recoverMobilePayment } from './paid-entry.js?build=20261215priority-fee';
 import { COMPETITION_RULES, ARENA_LEVELS } from '../anti-cheat/competition-replay.mjs';
 import { applyRunnerInput, makeRunner, nextRandom, runnerStep, STEP, GROUND } from '../anti-cheat/runner-simulator.mjs';
 
