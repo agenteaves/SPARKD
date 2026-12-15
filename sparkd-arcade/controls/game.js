@@ -104,7 +104,7 @@ async function handlePaymentReturn(){
   finally{
     if(paymentHandoff()?.id===id)localStorage.removeItem(paymentHandoffKey);
     history.replaceState(null,'',location.pathname);paymentReturnBusy=false;
-    if(failure){await handleMobileReturn();paymentError=failure;syncEntry();}
+    if(failure){await handleMobileReturn();paymentError=failure;syncEntry();showPlayIssue(failure);}
   }
 }
 async function mobilePaymentProvider(wallet){
@@ -187,7 +187,22 @@ async function handleMobileReturn(){
   }
 }
 function walletProvider(){return window.phantom?.solana||window.solflare||window.solana||null}
-function setWalletStatus(s){walletStatus.textContent=s}
+function showPlayIssue(message){
+  const msg=String(message||'An unexpected problem occurred. Refresh the page and try again.').slice(0,600);
+  let dialog=document.getElementById('sparkdIssueDialog');
+  if(!dialog){
+    dialog=document.createElement('dialog');dialog.id='sparkdIssueDialog';
+    dialog.setAttribute('aria-labelledby','sparkdIssueTitle');
+    dialog.style.cssText='max-width:min(90vw,460px);width:90%;padding:24px;border:2px solid #74e99a;border-radius:16px;background:#101c16;color:#fff;z-index:2147483647;font:16px system-ui';
+    const title=document.createElement('h2');title.id='sparkdIssueTitle';title.textContent='SPARKD ELITES — Action needed';
+    const body=document.createElement('p');body.id='sparkdIssueText';body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5';
+    const close=document.createElement('button');close.type='button';close.textContent='OK';close.style.cssText='padding:12px 24px;background:#74e99a;color:#101c16;border:0;border-radius:8px;font-weight:bold';close.onclick=()=>dialog.close();
+    dialog.append(title,body,close);document.body.append(dialog);
+  }
+  document.getElementById('sparkdIssueText').textContent=msg;
+  try{if(!dialog.open)dialog.showModal();}catch{window.alert(msg);}
+}
+function setWalletStatus(s){walletStatus.textContent=s;if(/wallet (connection unavailable|not connected|sign-in expired)|select refresh profile to retry|wallet connection failed/i.test(s))showPlayIssue(s);}
 function clearWallet(){
 paymentError='';paymentProgress='';try{if(paymentHandoff()?.wallet===connectedWallet)localStorage.removeItem(paymentHandoffKey);}catch{}
 try{
@@ -381,7 +396,7 @@ paidEntryButton.addEventListener('click',async()=>{
       update:message=>{if(generation===walletGeneration){paymentProgress=message;entryStatus.textContent=message;console.info('SPARKD payment stage:',message.split('…')[0]);}}});
     if(complete&&generation===walletGeneration){await authenticatedProfile();startBtn.scrollIntoView({block:'center'});}
   }catch(error){if(generation===walletGeneration)failure=error.message}
-  finally{paying=false;paymentProgress='';if(generation===walletGeneration){paymentError=failure;if(failure)console.warn('SPARKD payment interrupted');}syncEntry();}
+  finally{paying=false;paymentProgress='';if(generation===walletGeneration){paymentError=failure;if(failure){console.warn('SPARKD payment interrupted');if(!failure.startsWith('Approve in your wallet app'))showPlayIssue(failure);}}syncEntry();}
 });
 function syncEntry(){
   document.getElementById('walletOptions').hidden=!!connectedWallet;
@@ -390,7 +405,7 @@ function syncEntry(){
   paidEntryButton.hidden=!paidMode||!registeredName||entered||(!entryOpen&&!pendingEntry);
   paidEntryButton.disabled=paying;
   paidEntryButton.textContent=pendingEntry?'CHECK SOL PAYMENT':'GET $3 QUOTE IN SOL';
-playerName.disabled=!profileReady||!!registeredName||attemptPending;registerName.hidden=true;startBtn.disabled=!profileReady||!serverToken||!connectedWallet||(!registeredName&&!playerName.value.trim())||attemptPending||paying||(paidMode&&!!registeredName&&(!entryOpen||!entered));if(state==='ready'){
+playerName.disabled=!profileReady||!!registeredName||attemptPending;registerName.hidden=true;startBtn.disabled=attemptPending||paying;if(state==='ready'){
     if(!registeredName)startBtn.textContent='START GAME';
     else if(paidMode&&!entryOpen)startBtn.textContent='COMPETITION CLOSED';
     else if(paidMode&&!entered)startBtn.textContent='ENTRY REQUIRED';
@@ -524,7 +539,7 @@ async function begin(){
   }finally{
     attemptPending=false;
     syncEntry();
-    if(failure){if(!registeredName&&generation===walletGeneration)playerName.value=requestedName;syncEntry();entryStatus.textContent=failure;message.textContent=failure;if(!registeredName)playerName.focus();else if(paidMode&&!entered)paidEntryButton.scrollIntoView({block:'center'});else startBtn.scrollIntoView({block:'center'});}
+    if(failure){if(!registeredName&&generation===walletGeneration)playerName.value=requestedName;syncEntry();entryStatus.textContent=failure;message.textContent=failure;showPlayIssue(failure);if(!registeredName)playerName.focus();else if(paidMode&&!entered)paidEntryButton.scrollIntoView({block:'center'});else startBtn.scrollIntoView({block:'center'});}
   }
 }
 window.addEventListener('storage',e=>{if(e.key?.startsWith('sparkd-weekly-v1:'))syncEntry()});setInterval(()=>{if(state!=='playing'&&state!=='paused')syncEntry()},30000);
@@ -549,7 +564,7 @@ joystick.addEventListener('touchstart',e=>{if(joystickPointer!==null||fallbackTo
 joystick.addEventListener('touchmove',e=>{if(fallbackTouchId===null)return;const t=[...e.changedTouches].find(t=>t.identifier===fallbackTouchId);if(t){e.preventDefault();moveJoystick(t)}},{passive:false});
 const endFallback=e=>{if(fallbackTouchId===null)return;if(![...e.changedTouches].some(t=>t.identifier===fallbackTouchId))return;fallbackTouchId=null;stick.style.transform='translate(0,0)';for(const key of Object.keys(joyDirections))setJoystickDirection(key,false)};
 for(const ev of ['touchend','touchcancel'])joystick.addEventListener(ev,endFallback,{passive:false});
-bindHold('roll',()=>{if(mode==='space'&&state==='playing')sendArena('roll',true)},()=>{if(mode==='space')sendArena('roll',false)});bindHold('fire',()=>{fireHeld=true;sendArena('fire',true);fireBoss()},()=>{fireHeld=false;sendArena('fire',false)});startBtn.addEventListener('click',e=>{if(!e.isTrusted||startBtn.disabled)return;if(state==='paused')togglePause();else begin()});pauseBtn.addEventListener('click',e=>{e.stopPropagation();togglePause()});document.getElementById('invincible').addEventListener('click',activateInvincible);const exitButton=document.getElementById('exitGame');
+bindHold('roll',()=>{if(mode==='space'&&state==='playing')sendArena('roll',true)},()=>{if(mode==='space')sendArena('roll',false)});bindHold('fire',()=>{fireHeld=true;sendArena('fire',true);fireBoss()},()=>{fireHeld=false;sendArena('fire',false)});startBtn.addEventListener('click',e=>{if(!e.isTrusted||startBtn.disabled)return;if(state==='paused'){togglePause();return;}if(!connectedWallet||!serverToken){showPlayIssue('Connect Phantom or Solflare and approve the sign-in message first. Open the site directly in Chrome or Safari if your in-app browser blocks wallet access.');return;}if(!profileReady){showPlayIssue('Your player profile is not ready. Select Refresh Profile and try again.');return;}if(!registeredName&&!playerName.value.trim()){showPlayIssue('Enter a hero username of 3–16 characters first.');playerName.focus();return;}if(paidMode&&registeredName&&!entryOpen){showPlayIssue('The competition is closed or entry payments are temporarily unavailable. Check again later.');return;}if(paidMode&&registeredName&&!entered){showPlayIssue('Entry payment required: pay $3 worth of SOL plus the network fee using GET $3 QUOTE IN SOL. If you already paid, check your payment status before paying again.');return;}begin()});pauseBtn.addEventListener('click',e=>{e.stopPropagation();togglePause()});document.getElementById('invincible').addEventListener('click',activateInvincible);const exitButton=document.getElementById('exitGame');
 let exitPointerArmed=false;
 exitButton.addEventListener('pointerdown',e=>{exitPointerArmed=e.isTrusted&&e.isPrimary;});
 exitButton.addEventListener('pointercancel',()=>{exitPointerArmed=false});
