@@ -99,7 +99,7 @@ async function handlePaymentReturn(){
     sessionStorage.setItem('sparkd-payment-wallet',JSON.stringify(h.provider));
     storeMobileSession(h.wallet,h.token,id);
     if(!connectedWallet)await finishWalletConnection(h.wallet,null,h.token);
-    if(connectedWallet===h.wallet&&!paying)paidEntryButton.click();
+    if(connectedWallet===h.wallet&&!paying){paymentError='';paidEntryButton.click();}
   }catch(e){failure=e.message;console.warn('SPARKD payment return failed');}
   finally{
     if(paymentHandoff()?.id===id)localStorage.removeItem(paymentHandoffKey);
@@ -121,6 +121,7 @@ async function mobilePaymentProvider(wallet){
     if(paymentHandoff())throw Error('A wallet approval is already pending. Return from your wallet or wait for it to expire.');
     const expires=Math.min(Date.parse(quote.expiresAt),Date.now()+270000);
     localStorage.setItem(paymentHandoffKey,JSON.stringify({id,wallet,expires,quote,provider:p,token:serverToken,message:b58encode(transaction.serializeMessage())}));
+    setTimeout(()=>{if(paymentHandoff()?.id===id&&Date.now()>=expires)localStorage.removeItem(paymentHandoffKey);else paymentHandoff();},Math.max(0,expires-Date.now()+100));
     const url=new URL(mobileWallets[p.wallet]+'signTransaction');
     for(const [k,v] of Object.entries({dapp_encryption_public_key:p.pub,nonce:b58encode(nonce),payload:b58encode(payload),redirect_link:redirect.href}))url.searchParams.set(k,v);
     location.assign(url.href);
@@ -419,6 +420,7 @@ if(pendingMobileSign?.p.wallet===wallet){
 const provider=wallet==='phantom'?(window.phantom?.solana||(window.solana?.isPhantom?window.solana:null)):(window.solflare||(window.solana?.isSolflare?window.solana:null));if(provider?.connect){resetMobile();await connectSelectedWallet(provider)}else await startMobile(wallet)}queueMicrotask(async()=>{if(new URL(location.href).searchParams.has('payment_return')){await handlePaymentReturn();}else await handleMobileReturn();});
 window.addEventListener('storage',event=>{
   if(event.key===mobileHandoffKey&&event.newValue&&!document.hidden)void handleMobileReturn();
+  if(event.key==='sparkd-runner-sol-entry-v1:'+connectedWallet&&event.newValue&&!document.hidden&&!paying&&!paymentReturnBusy)paidEntryButton.click();
 });
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden){if(new URL(location.href).searchParams.has('payment_return'))void handlePaymentReturn();else {void handleMobileReturn();if(connectedWallet&&hasPendingEntry(connectedWallet)&&!paying)paidEntryButton.click();}}
