@@ -220,7 +220,7 @@ bind('fire','fire');const base=document.getElementById('arenaStickBase'),knob=do
   else if(Object.hasOwn(controls,action))controls[action]=pressed===true;
 });
 window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code))e.preventDefault();if(e.code==='ArrowLeft'||e.code==='KeyA')controls.left=true;if(e.code==='ArrowRight'||e.code==='KeyD')controls.right=true;if(e.code==='ArrowUp'||e.code==='KeyW')controls.up=true;if(e.code==='ArrowDown'||e.code==='KeyS')controls.down=true;if(e.code==='Space'){controls.fire=true}});window.addEventListener('keyup',e=>{if(e.code==='ArrowLeft'||e.code==='KeyA')controls.left=false;if(e.code==='ArrowRight'||e.code==='KeyD')controls.right=false;if(e.code==='ArrowUp'||e.code==='KeyW')controls.up=false;if(e.code==='ArrowDown'||e.code==='KeyS')controls.down=false;if(e.code==='Space')controls.fire=false});window.addEventListener('blur',()=>{controls.left=controls.right=controls.up=controls.down=controls.fire=false});
-function resize(){const w=mount.clientWidth,h=mount.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)}new ResizeObserver(resize).observe(mount);resize();
+function resize(){const w=mount.clientWidth,h=mount.clientHeight;if(w<1||h<1)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)}new ResizeObserver(resize).observe(mount);resize();
 
 function sphere(radius,color){
   const mesh=new THREE.Mesh(new THREE.SphereGeometry(radius,12,8),mat(color,color));
@@ -327,8 +327,13 @@ function render(){
   }
   renderer.render(scene,camera);
 }
+let firstFrame=false,graphicsLost=false;
+renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();graphicsLost=true;accumulator=0;if(embedded)parent.postMessage({type:'sparkd-arena-graphics-lost'},location.origin);});
+renderer.domElement.addEventListener('webglcontextrestored',()=>{graphicsLost=false;previous=performance.now();accumulator=0;});
 function animate(now){
   requestAnimationFrame(animate);
+  if(graphicsLost||renderer.getContext().isContextLost()||mount.clientWidth<1||mount.clientHeight<1){previous=now;accumulator=0;return;}
+  if(!firstFrame){resize();render();firstFrame=true;previous=now;if(embedded)parent.postMessage({type:'sparkd-3d-ready'},location.origin);return;}
   const dt=Math.max(0,Math.min(.1,(now-previous)/1000));
   previous=now;
   if(!paused&&!simulation.snapshot().outcome){
@@ -342,5 +347,4 @@ function animate(now){
   render();
 }
 requestAnimationFrame(animate);
-if(embedded)parent.postMessage({type:'sparkd-3d-ready'},location.origin);
 </script></body></html>
