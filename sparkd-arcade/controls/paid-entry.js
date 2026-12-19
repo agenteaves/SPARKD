@@ -178,7 +178,7 @@ export async function recoverMobilePayment(wallet,raw,message,encode){
   // instructions instead of requiring byte-identical message serialization.
   if(encode(signed.serializeMessage())!==message){
     if(!quote.treasury||!Number.isSafeInteger(quote.lamports)||signed.recentBlockhash!==quote.blockhash||signed.signatures.length!==1)throw Error('Payment rejected: transaction details changed (PAY-03). Request a fresh quote.');
-    let transfers=0,memos=0,limits=0,prices=0,units=200000,microPrice=0n;
+    let transfers=0,memos=0,limits=0,prices=0,guards=0,units=200000,microPrice=0n;
     for(const ix of signed.instructions){
       const program=ix.programId.toBase58();
       if(program===SystemProgram.programId.toBase58()){
@@ -194,10 +194,13 @@ export async function recoverMobilePayment(wallet,raw,message,encode){
       }else if(program==='ComputeBudget111111111111111111111111111111'&&ix.keys.length===0&&ix.data.length===9&&ix.data[0]===3){
         prices++;
         microPrice=new DataView(ix.data.buffer,ix.data.byteOffset,ix.data.byteLength).getBigUint64(1,true);
+      }else if(program==='L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95'&&ix.data[0]===6&&ix.data.length===16&&ix.keys.length>0&&ix.keys.every(k=>[wallet,quote.treasury].includes(k.pubkey.toBase58()))){
+        // Immutable Lighthouse assertion program; restrict to known payment accounts.
+        guards++;
       }else{throw Error('Payment rejected: unsupported instruction (PAY-06). Program: '+program+'; type: '+String(ix.data[0])+'; length: '+ix.data.length);}
 
     }
-    if(transfers!==1||memos!==1||limits>1||prices>1)throw Error('Payment rejected: unexpected instruction count (PAY-07).');
+    if(transfers!==1||memos!==1||limits>1||prices>1||guards>3)throw Error('Payment rejected: unexpected instruction count (PAY-07).');
     if(units<1||units>1400000||(BigInt(limits?units:400000)*microPrice+999999n)/1000000n>100000n)throw Error('Payment rejected: priority fee exceeds 0.0001 SOL or compute limit is invalid (PAY-08). Lower the wallet priority fee and retry.');
   }
   const receipt={...quote,signature:encode(signed.signature),transaction:Array.from(signed.serialize())};
